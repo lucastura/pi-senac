@@ -1,16 +1,19 @@
 import { Menu, Sun, Moon, Bell, ChevronRight, Command } from 'lucide-react'
-import { useTheme }    from '../context/ThemeContext'
-import { useAuth }     from '../context/AuthContext'
-import { useLocation } from 'react-router-dom'
-import { navItems }    from './navConfig'
+import { useTheme }       from '../context/ThemeContext'
+import { useAuth }        from '../context/AuthContext'
+import { useLanguage }    from '../context/LanguageContext'
+import { useLocation }    from 'react-router-dom'
+import { navItems }       from './navConfig'
+import LanguageToggle     from '../components/LanguageToggle'
 
 export default function Navbar({ onToggleSidebar, onOpenPalette }) {
   const { theme, toggleTheme } = useTheme()
   const { user }               = useAuth()
+  const { t }                  = useLanguage()
   const location               = useLocation()
 
   const currentNav = navItems.find(n => n.path === location.pathname)
-  const pageTitle  = currentNav?.label || 'ClinicOS'
+  const pageTitle  = currentNav ? t[currentNav.labelKey] : 'Ges-Far'
 
   const iconBtn = {
     background: 'var(--color-surface-alt)',
@@ -40,28 +43,21 @@ export default function Navbar({ onToggleSidebar, onOpenPalette }) {
       gap: '1rem',
     }}>
 
-      {/* ── Left: Toggle + Breadcrumb + Command Palette trigger ── */}
+      {/* ── Left ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-
-        {/* Sidebar toggle */}
-        <button onClick={onToggleSidebar} style={iconBtn} title="Toggle sidebar">
+        <button onClick={onToggleSidebar} style={iconBtn} title={t.toggleSidebar}>
           <Menu size={18} />
         </button>
 
-        {/* Breadcrumb */}
-        <div style={{
-          display: 'flex', alignItems: 'center',
-          gap: '0.35rem', fontSize: '0.82rem',
-        }}>
-          <span style={{ color: 'var(--color-text-muted)' }}>ClinicOS</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.82rem' }}>
+          <span style={{ color: 'var(--color-text-muted)' }}>Ges-Far</span>
           <ChevronRight size={13} color="var(--color-text-muted)" />
           <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{pageTitle}</span>
         </div>
 
-        {/* Command palette trigger */}
         <button
           onClick={onOpenPalette}
-          title="Open command palette (Ctrl+K)"
+          title="Ctrl+K"
           style={{
             ...iconBtn,
             gap: '0.4rem',
@@ -71,7 +67,9 @@ export default function Navbar({ onToggleSidebar, onOpenPalette }) {
           }}
         >
           <Command size={13} />
-          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Search</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            {t.search}
+          </span>
           <kbd style={{
             background: 'var(--color-bg)',
             border: '1px solid var(--color-border)',
@@ -86,11 +84,10 @@ export default function Navbar({ onToggleSidebar, onOpenPalette }) {
         </button>
       </div>
 
-      {/* ── Right: Notifications + Theme + User ── */}
+      {/* ── Right ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
 
-        {/* Notification bell */}
-        <button style={{ ...iconBtn, position: 'relative' }} title="Notifications">
+        <button style={{ ...iconBtn, position: 'relative' }} title={t.notifications2}>
           <Bell size={17} />
           <span style={{
             position: 'absolute', top: '5px', right: '5px',
@@ -101,19 +98,19 @@ export default function Navbar({ onToggleSidebar, onOpenPalette }) {
           }} />
         </button>
 
-        {/* Theme toggle */}
-        <button onClick={toggleTheme} style={iconBtn} title="Toggle theme">
+        <button onClick={toggleTheme} style={iconBtn} title={t.toggleThemeBtn}>
           {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
         </button>
 
-        {/* Divider */}
+        {/* Language toggle */}
+        <LanguageToggle />
+
         <div style={{
           width: '1px', height: '28px',
           background: 'var(--color-border)',
           flexShrink: 0,
         }} />
 
-        {/* User badge */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: '0.5rem',
           background: 'var(--color-surface-alt)',
@@ -132,17 +129,10 @@ export default function Navbar({ onToggleSidebar, onOpenPalette }) {
             {user?.name?.charAt(0)}
           </div>
           <div>
-            <p style={{
-              fontSize: '0.8rem', fontWeight: 600,
-              color: 'var(--color-text)', lineHeight: 1.2,
-            }}>
+            <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text)', lineHeight: 1.2 }}>
               {user?.name?.split(' ')[0]}
             </p>
-            <p style={{
-              fontSize: '0.68rem',
-              color: 'var(--color-text-muted)',
-              textTransform: 'capitalize',
-            }}>
+            <p style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>
               {user?.role}
             </p>
           </div>

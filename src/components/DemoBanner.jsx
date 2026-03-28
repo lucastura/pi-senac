@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { Zap, X } from 'lucide-react'
+import { useState }    from 'react'
+import { Zap, X }      from 'lucide-react'
+import { useLanguage } from '../context/LanguageContext'
 
 export default function DemoBanner() {
   const [visible, setVisible] = useState(true)
+  const { t } = useLanguage()
   if (!visible) return null
 
   return (
@@ -10,20 +12,15 @@ export default function DemoBanner() {
       background: 'linear-gradient(90deg, #2563eb, #7c3aed)',
       color: '#fff',
       padding: '0.55rem 1.5rem',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '0.75rem',
-      fontSize: '0.82rem',
-      fontWeight: 500,
-      position: 'relative',
-      zIndex: 200,
+      display: 'flex', alignItems: 'center',
+      justifyContent: 'center', gap: '0.75rem',
+      fontSize: '0.82rem', fontWeight: 500,
+      position: 'relative', zIndex: 200,
     }}>
       <Zap size={14} strokeWidth={2.5} />
       <span>
-        <strong>Demo Mode</strong> — This is a frontend-only prototype.
-        All data is simulated and resets on refresh.
-        Login with <strong>admin@clinic.com</strong> / <strong>123456</strong>
+        <strong>{t.demoMode}</strong> — {t.demoBannerText}{' '}
+        <strong>admin@clinic.com</strong> / <strong>123456</strong>
       </span>
       <button
         onClick={() => setVisible(false)}
@@ -32,8 +29,7 @@ export default function DemoBanner() {
           background: 'rgba(255,255,255,0.15)',
           border: 'none', borderRadius: '4px',
           color: '#fff', cursor: 'pointer',
-          display: 'flex', alignItems: 'center',
-          padding: '3px',
+          display: 'flex', alignItems: 'center', padding: '3px',
         }}
       >
         <X size={14} />
