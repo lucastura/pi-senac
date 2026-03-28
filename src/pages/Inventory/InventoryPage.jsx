@@ -1,42 +1,39 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Package, Plus, RefreshCw, AlertTriangle } from 'lucide-react'
-import { inventoryApi } from '../../mock/api'
-import PageHeader    from '../../components/PageHeader'
-import SearchInput   from '../../components/SearchInput'
-import SelectFilter  from '../../components/SelectFilter'
-import Badge         from '../../components/Badge'
-import Button        from '../../components/Button'
+import { inventoryApi }  from '../../mock/api'
+import { useLanguage }   from '../../context/LanguageContext'
+import PageHeader        from '../../components/PageHeader'
+import SearchInput       from '../../components/SearchInput'
+import SelectFilter      from '../../components/SelectFilter'
+import Badge             from '../../components/Badge'
+import Button            from '../../components/Button'
+import PageWrapper       from '../../components/PageWrapper'
 
-// ── Stock status helper ───────────────────────────────────
-function getStockStatus(item) {
-  if (item.stock === 0)              return { label: 'Out of Stock', variant: 'danger'  }
-  if (item.stock <= item.minStock)   return { label: 'Low Stock',    variant: 'warning' }
-  return                                    { label: 'In Stock',     variant: 'success' }
+function getStockStatus(item, t) {
+  if (item.stock === 0)            return { label: t.outOfStock, variant: 'danger'  }
+  if (item.stock <= item.minStock) return { label: t.lowStock,   variant: 'warning' }
+  return                                  { label: t.inStock,    variant: 'success' }
 }
 
-// ── Expiry status helper ──────────────────────────────────
-function getExpiryStatus(expiry) {
+function getExpiryStatus(expiry, t) {
   const days = Math.ceil((new Date(expiry) - new Date()) / (1000 * 60 * 60 * 24))
-  if (days < 0)    return { label: 'Expired',       variant: 'danger'  }
-  if (days < 90)   return { label: `${days}d left`,  variant: 'warning' }
-  return                   { label: expiry,           variant: 'muted'   }
+  if (days < 0)  return { label: t.expired,              variant: 'danger'  }
+  if (days < 90) return { label: `${days}${t.daysLeft}`, variant: 'warning' }
+  return                 { label: expiry,                 variant: 'muted'   }
 }
 
 export default function InventoryPage() {
+  const { t } = useLanguage()
   const [items,      setItems]      = useState([])
   const [categories, setCategories] = useState([])
   const [dosages,    setDosages]    = useState([])
   const [loading,    setLoading]    = useState(true)
-
-  // ── Filters ──────────────────────────────────────────────
-  const [search,   setSearch]   = useState('')
-  const [category, setCategory] = useState('')
-  const [dosage,   setDosage]   = useState('')
-  const [stockFilter, setStockFilter] = useState('') // 'low' | 'out' | ''
-
-  // ── Sorting ───────────────────────────────────────────────
-  const [sortKey,  setSortKey]  = useState('name')
-  const [sortDir,  setSortDir]  = useState('asc')
+  const [search,     setSearch]     = useState('')
+  const [category,   setCategory]   = useState('')
+  const [dosage,     setDosage]     = useState('')
+  const [stockFilter,setStockFilter]= useState('')
+  const [sortKey,    setSortKey]    = useState('name')
+  const [sortDir,    setSortDir]    = useState('asc')
 
   useEffect(() => {
     Promise.all([
@@ -51,19 +48,16 @@ export default function InventoryPage() {
     })
   }, [])
 
-  // ── Client-side filtering + sorting ──────────────────────
   const filtered = useMemo(() => {
     let result = [...items]
-
-    if (search)   result = result.filter(i =>
+    if (search)      result = result.filter(i =>
       i.name.toLowerCase().includes(search.toLowerCase()) ||
       i.supplier.toLowerCase().includes(search.toLowerCase())
     )
-    if (category) result = result.filter(i => i.category === category)
-    if (dosage)   result = result.filter(i => i.dosage === Number(dosage))
+    if (category)    result = result.filter(i => i.category === category)
+    if (dosage)      result = result.filter(i => i.dosage === Number(dosage))
     if (stockFilter === 'low') result = result.filter(i => i.stock <= i.minStock && i.stock > 0)
     if (stockFilter === 'out') result = result.filter(i => i.stock === 0)
-
     result.sort((a, b) => {
       let av = a[sortKey], bv = b[sortKey]
       if (typeof av === 'string') av = av.toLowerCase()
@@ -72,7 +66,6 @@ export default function InventoryPage() {
       if (av > bv) return sortDir === 'asc' ?  1 : -1
       return 0
     })
-
     return result
   }, [items, search, category, dosage, stockFilter, sortKey, sortDir])
 
@@ -86,34 +79,37 @@ export default function InventoryPage() {
     return <span>{sortDir === 'asc' ? '↑' : '↓'}</span>
   }
 
-  const clearFilters = () => {
-    setSearch(''); setCategory(''); setDosage(''); setStockFilter('')
-  }
-
-  const hasFilters = search || category || dosage || stockFilter
-
+  const clearFilters = () => { setSearch(''); setCategory(''); setDosage(''); setStockFilter('') }
+  const hasFilters   = search || category || dosage || stockFilter
   const lowStockCount = items.filter(i => i.stock <= i.minStock).length
 
-  if (loading) return (
-    <p style={{ color: 'var(--color-text-muted)' }}>Loading inventory...</p>
-  )
+  if (loading) return <p style={{ color: 'var(--color-text-muted)' }}>{t.loadingInventory}</p>
+
+  const columns = [
+    { label: t.product,  key: 'name'     },
+    { label: t.category, key: 'category' },
+    { label: t.dosage,   key: 'dosage'   },
+    { label: t.stock,    key: 'stock'    },
+    { label: t.minStock, key: 'minStock' },
+    { label: t.price,    key: 'price'    },
+    { label: t.supplier, key: 'supplier' },
+    { label: t.expiry,   key: 'expiry'   },
+    { label: t.status,   key: null       },
+  ]
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-
-      {/* Header */}
+    <PageWrapper>
       <PageHeader
-        title="Inventory"
-        subtitle={`${items.length} products · ${lowStockCount} need attention`}
+        title={t.inventoryTitle}
+        subtitle={`${items.length} produtos · ${lowStockCount} ${t.productsNeedAttention}`}
         actions={
           <>
-            <Button variant="secondary" icon={RefreshCw} size="sm">Refresh</Button>
-            <Button variant="primary"   icon={Plus}      size="sm">Add Product</Button>
+            <Button variant="secondary" icon={RefreshCw} size="sm">{t.refresh}</Button>
+            <Button variant="primary"   icon={Plus}      size="sm">{t.addProduct}</Button>
           </>
         }
       />
 
-      {/* Low stock banner */}
       {lowStockCount > 0 && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: '0.75rem',
@@ -122,13 +118,10 @@ export default function InventoryPage() {
           borderRadius: 'var(--radius-md)',
           padding: '0.75rem 1.1rem',
           color: 'var(--color-warning)',
-          fontSize: '0.85rem',
-          fontWeight: 500,
+          fontSize: '0.85rem', fontWeight: 500,
         }}>
           <AlertTriangle size={17} />
-          <span>
-            <strong>{lowStockCount} products</strong> are at or below minimum stock levels and may need reordering.
-          </span>
+          <span><strong>{lowStockCount} {t.products}</strong> {t.lowStockBanner}</span>
           <button
             onClick={() => setStockFilter('low')}
             style={{
@@ -137,112 +130,57 @@ export default function InventoryPage() {
               cursor: 'pointer', fontSize: '0.82rem', textDecoration: 'underline',
             }}
           >
-            View all
+            {t.viewAll}
           </button>
         </div>
       )}
 
-      {/* Filters Bar */}
+      {/* Filters */}
       <div style={{
-        background: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md)',
-        padding: '1rem 1.25rem',
-        display: 'flex',
-        gap: '0.75rem',
-        flexWrap: 'wrap',
-        alignItems: 'center',
+        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)', padding: '1rem 1.25rem',
+        display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center',
         boxShadow: 'var(--shadow-sm)',
       }}>
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search by name or supplier..."
-        />
-        <SelectFilter
-          value={category}
-          onChange={setCategory}
-          options={categories}
-          placeholder="All Categories"
-        />
-        <SelectFilter
-          value={dosage}
-          onChange={setDosage}
-          options={dosages.map(String)}
-          placeholder="All Dosages (mg)"
-        />
+        <SearchInput value={search} onChange={setSearch} placeholder={t.searchByName} />
+        <SelectFilter value={category} onChange={setCategory} options={categories} placeholder={t.allCategories} />
+        <SelectFilter value={dosage}   onChange={setDosage}   options={dosages.map(String)} placeholder={t.allDosages} />
         <SelectFilter
           value={stockFilter}
           onChange={setStockFilter}
-          options={[
-            { value: 'low', label: 'Low Stock' },
-            { value: 'out', label: 'Out of Stock' },
-          ].map(o => o.value)}
-          placeholder="All Stock Levels"
+          options={['low', 'out']}
+          placeholder={t.allStockLevels}
         />
         {hasFilters && (
-          <button
-            onClick={clearFilters}
-            style={{
-              background: 'none', border: 'none',
-              color: 'var(--color-text-muted)',
-              fontSize: '0.82rem', cursor: 'pointer',
-              textDecoration: 'underline',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Clear filters
+          <button onClick={clearFilters} style={{
+            background: 'none', border: 'none',
+            color: 'var(--color-text-muted)', fontSize: '0.82rem',
+            cursor: 'pointer', textDecoration: 'underline', whiteSpace: 'nowrap',
+          }}>
+            {t.clearFilters}
           </button>
         )}
-
-        <span style={{
-          marginLeft: 'auto',
-          fontSize: '0.8rem',
-          color: 'var(--color-text-muted)',
-          whiteSpace: 'nowrap',
-        }}>
-          {filtered.length} of {items.length} results
+        <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+          {filtered.length} {t.of} {items.length} {t.results}
         </span>
       </div>
 
       {/* Table */}
       <div style={{
-        background: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md)',
-        boxShadow: 'var(--shadow-sm)',
-        overflow: 'hidden',
+        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden',
       }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
           <thead>
             <tr style={{ background: 'var(--color-surface-alt)' }}>
-              {[
-                { label: 'Product',   key: 'name'     },
-                { label: 'Category',  key: 'category' },
-                { label: 'Dosage',    key: 'dosage'   },
-                { label: 'Stock',     key: 'stock'    },
-                { label: 'Min Stock', key: 'minStock' },
-                { label: 'Price',     key: 'price'    },
-                { label: 'Supplier',  key: 'supplier' },
-                { label: 'Expiry',    key: 'expiry'   },
-                { label: 'Status',    key: null       },
-              ].map(({ label, key }) => (
-                <th
-                  key={label}
-                  onClick={() => key && handleSort(key)}
-                  style={{
-                    padding: '0.7rem 1rem',
-                    textAlign: 'left',
-                    color: 'var(--color-text-muted)',
-                    fontWeight: 600,
-                    fontSize: '0.73rem',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                    whiteSpace: 'nowrap',
-                    cursor: key ? 'pointer' : 'default',
-                    userSelect: 'none',
-                  }}
-                >
+              {columns.map(({ label, key }) => (
+                <th key={label} onClick={() => key && handleSort(key)} style={{
+                  padding: '0.7rem 1rem', textAlign: 'left',
+                  color: 'var(--color-text-muted)', fontWeight: 600,
+                  fontSize: '0.73rem', textTransform: 'uppercase',
+                  letterSpacing: '0.04em', whiteSpace: 'nowrap',
+                  cursor: key ? 'pointer' : 'default', userSelect: 'none',
+                }}>
                   {label} {key && <SortIcon col={key} />}
                 </th>
               ))}
@@ -251,55 +189,31 @@ export default function InventoryPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{
-                  padding: '2.5rem',
-                  textAlign: 'center',
-                  color: 'var(--color-text-muted)',
-                  fontSize: '0.875rem',
-                }}>
-                  <Package size={32} style={{ marginBottom: '0.5rem', opacity: 0.3 }} />
-                  <br />No products match your filters.
+                <td colSpan={9} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
+                  <Package size={32} style={{ marginBottom: '0.5rem', opacity: 0.3 }} /><br />
+                  {t.noProductsFound}
                 </td>
               </tr>
             ) : filtered.map((item, i) => {
-              const stockStatus  = getStockStatus(item)
-              const expiryStatus = getExpiryStatus(item.expiry)
+              const stockStatus  = getStockStatus(item, t)
+              const expiryStatus = getExpiryStatus(item.expiry, t)
               return (
-                <tr
-                  key={item.id}
-                  style={{
-                    borderTop: '1px solid var(--color-border)',
-                    background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)',
-                    transition: 'background var(--transition)',
-                  }}
-                >
-                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600, color: 'var(--color-text)' }}>
-                    {item.name}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>
-                    {item.category}
-                  </td>
+                <tr key={item.id} style={{
+                  borderTop: '1px solid var(--color-border)',
+                  background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)',
+                  transition: 'background var(--transition)',
+                }}>
+                  <td style={{ padding: '0.75rem 1rem', fontWeight: 600, color: 'var(--color-text)' }}>{item.name}</td>
+                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>{item.category}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>
                     <Badge label={`${item.dosage} ${item.unit}`} variant="primary" />
                   </td>
-                  <td style={{
-                    padding: '0.75rem 1rem',
-                    fontWeight: 700,
-                    color: item.stock <= item.minStock
-                      ? 'var(--color-danger)'
-                      : 'var(--color-text)',
-                  }}>
+                  <td style={{ padding: '0.75rem 1rem', fontWeight: 700, color: item.stock <= item.minStock ? 'var(--color-danger)' : 'var(--color-text)' }}>
                     {item.stock}
                   </td>
-                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>
-                    {item.minStock}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)', fontWeight: 500 }}>
-                    R$ {item.price.toFixed(2)}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>
-                    {item.supplier}
-                  </td>
+                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>{item.minStock}</td>
+                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)', fontWeight: 500 }}>R$ {item.price.toFixed(2)}</td>
+                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>{item.supplier}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>
                     <Badge label={expiryStatus.label} variant={expiryStatus.variant} />
                   </td>
@@ -311,26 +225,18 @@ export default function InventoryPage() {
             })}
           </tbody>
         </table>
-
-        {/* Table Footer */}
         <div style={{
-          padding: '0.75rem 1rem',
-          borderTop: '1px solid var(--color-border)',
+          padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border)',
           background: 'var(--color-surface-alt)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          fontSize: '0.78rem',
-          color: 'var(--color-text-muted)',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          fontSize: '0.78rem', color: 'var(--color-text-muted)',
         }}>
-          <span>Showing {filtered.length} of {items.length} products</span>
-          <span>
-            Total stock value: <strong style={{ color: 'var(--color-text)' }}>
-              R$ {filtered.reduce((s, i) => s + i.stock * i.price, 0).toFixed(2)}
-            </strong>
-          </span>
+          <span>{t.showingProducts} {filtered.length} {t.of} {items.length} produtos</span>
+          <span>{t.totalStockValue}: <strong style={{ color: 'var(--color-text)' }}>
+            R$ {filtered.reduce((s, i) => s + i.stock * i.price, 0).toFixed(2)}
+          </strong></span>
         </div>
       </div>
-    </div>
+    </PageWrapper>
   )
 }
