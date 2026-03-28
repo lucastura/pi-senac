@@ -4,15 +4,18 @@ import App from './App.jsx'
 import { ThemeProvider }    from './context/ThemeContext.jsx'
 import { AuthProvider }     from './context/AuthContext.jsx'
 import { LanguageProvider } from './context/LanguageContext.jsx'
+import { ToastProvider }    from './context/ToastContext.jsx'
 import './styles/global.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
       <LanguageProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </ToastProvider>
       </LanguageProvider>
     </ThemeProvider>
   </React.StrictMode>

@@ -2,12 +2,12 @@ import { useEffect, useState, useMemo } from 'react'
 import { Package, Plus, RefreshCw, AlertTriangle } from 'lucide-react'
 import { inventoryApi }  from '../../mock/api'
 import { useLanguage }   from '../../context/LanguageContext'
-import PageHeader        from '../../components/PageHeader'
-import SearchInput       from '../../components/SearchInput'
-import SelectFilter      from '../../components/SelectFilter'
-import Badge             from '../../components/Badge'
-import Button            from '../../components/Button'
-import PageWrapper       from '../../components/PageWrapper'
+import PageHeader        from '../../components/layout/PageHeader'
+import SearchInput       from '../../components/forms/SearchInput'
+import SelectFilter      from '../../components/forms/SelectFilter'
+import Badge             from '../../components/ui/Badge'
+import Button            from '../../components/ui/Button'
+import PageWrapper       from '../../components/layout/PageWrapper'
 
 function getStockStatus(item, t) {
   if (item.stock === 0)            return { label: t.outOfStock, variant: 'danger'  }

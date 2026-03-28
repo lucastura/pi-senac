@@ -1,6 +1,6 @@
 import { useState }    from 'react'
 import { Zap, X }      from 'lucide-react'
-import { useLanguage } from '../context/LanguageContext'
+import { useLanguage } from '../../context/LanguageContext'
 
 export default function DemoBanner() {
   const [visible, setVisible] = useState(true)

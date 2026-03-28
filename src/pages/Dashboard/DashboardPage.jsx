@@ -9,12 +9,12 @@ import {
 } from 'lucide-react'
 import { dashboardApi, salesApi, inventoryApi } from '../../mock/api'
 import { useLanguage }  from '../../context/LanguageContext'
-import StatCard         from '../../components/StatCard'
-import Badge            from '../../components/Badge'
-import PageWrapper      from '../../components/PageWrapper'
+import StatCard         from '../../components/layout/StatCard'
+import Badge            from '../../components/ui/Badge'
+import PageWrapper      from '../../components/layout/PageWrapper'
 import {
   SkeletonStatCard, SkeletonChart, SkeletonBlock,
-} from '../../components/Skeleton'
+} from '../../components/ui/Skeleton'
 
 const revenueData = [
   { month: 'Jan', revenue: 3200, expenses: 1800 },

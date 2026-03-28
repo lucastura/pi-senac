@@ -7,11 +7,11 @@ import {
 import { TrendingUp, ShoppingCart, Package, DollarSign, CreditCard, Award, Download } from 'lucide-react'
 import { reportsApi }  from '../../mock/api'
 import { useLanguage } from '../../context/LanguageContext'
-import PageHeader      from '../../components/PageHeader'
-import StatCard        from '../../components/StatCard'
-import Button          from '../../components/Button'
-import Badge           from '../../components/Badge'
-import PageWrapper     from '../../components/PageWrapper'
+import PageHeader      from '../../components/layout/PageHeader'
+import StatCard        from '../../components/layout/StatCard'
+import Button          from '../../components/ui/Button'
+import Badge           from '../../components/ui/Badge'
+import PageWrapper     from '../../components/layout/PageWrapper'
 
 const PIE_COLORS = ['#2563eb', '#7c3aed', '#16a34a', '#d97706', '#dc2626', '#0891b2']
 

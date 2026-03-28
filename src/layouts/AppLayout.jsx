@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence }     from 'framer-motion'
 import Sidebar         from './Sidebar'
 import Navbar          from './Navbar'
-import DemoBanner      from '../components/DemoBanner'
+import DemoBanner      from '../components/feedback/DemoBanner'
 import CommandPalette  from '../components/CommandPalette'
 
 export default function AppLayout() {

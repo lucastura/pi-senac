@@ -277,3 +277,168 @@ export const settingsApi = {
     return { success: true }
   },
 }
+
+// ─── PATIENTS ─────────────────────────────────────────────
+import { patients } from './db'
+let runtimePatients = [...patients]
+
+export const patientsApi = {
+  getAll: async () => {
+    await delay()
+    return [...runtimePatients]
+  },
+
+  getById: async (id) => {
+    await delay()
+    return runtimePatients.find(p => p.id === id)
+  },
+
+  add: async (data) => {
+    await delay(500)
+    const newPatient = {
+      id:        runtimePatients.length + 1,
+      lastVisit: new Date().toISOString().split('T')[0],
+      active:    true,
+      ...data,
+    }
+    runtimePatients = [...runtimePatients, newPatient]
+    return newPatient
+  },
+
+  update: async (id, data) => {
+    await delay(400)
+    runtimePatients = runtimePatients.map(p => p.id === id ? { ...p, ...data } : p)
+    return runtimePatients.find(p => p.id === id)
+  },
+
+  toggleActive: async (id) => {
+    await delay(300)
+    runtimePatients = runtimePatients.map(p => p.id === id ? { ...p, active: !p.active } : p)
+    return runtimePatients.find(p => p.id === id)
+  },
+
+  delete: async (id) => {
+    await delay(300)
+    runtimePatients = runtimePatients.filter(p => p.id !== id)
+    return { success: true }
+  },
+
+  search: async (query) => {
+    await delay()
+    const q = query.toLowerCase()
+    return runtimePatients.filter(p =>
+      p.name.toLowerCase().includes(q)      ||
+      p.condition.toLowerCase().includes(q) ||
+      p.doctor.toLowerCase().includes(q)    ||
+      p.email.toLowerCase().includes(q)
+    )
+  },
+}
+// ─── GLOBAL SEARCH ────────────────────────────────────────
+export const searchApi = {
+  search: async (query) => {
+    await delay(300)
+    const q = query.toLowerCase().trim()
+    if (!q) return { products: [], patients: [], sales: [] }
+
+    const products = inventory.filter(i =>
+      i.name.toLowerCase().includes(q)     ||
+      i.category.toLowerCase().includes(q) ||
+      i.supplier.toLowerCase().includes(q)
+    ).slice(0, 5)
+
+    const matchedPatients = runtimePatients.filter(p =>
+      p.name.toLowerCase().includes(q)      ||
+      p.condition.toLowerCase().includes(q) ||
+      p.doctor.toLowerCase().includes(q)
+    ).slice(0, 5)
+
+    const sales = runtimeSales.filter(s =>
+      s.productName.toLowerCase().includes(q) ||
+      s.cashier.toLowerCase().includes(q)     ||
+      s.method.toLowerCase().includes(q)
+    ).slice(0, 5)
+
+    return { products, patients: matchedPatients, sales }
+  }
+}
+
+// ─── LOW STOCK NOTIFICATIONS ──────────────────────────────
+export const notificationsApi = {
+  getLowStock: async () => {
+    await delay(200)
+    return inventory
+      .filter(i => i.stock <= i.minStock)
+      .map(i => ({
+        id:       i.id,
+        type:     'lowstock',
+        title:    `${i.name} ${i.dosage}${i.unit}`,
+        message:  `Estoque: ${i.stock} / Mínimo: ${i.minStock}`,
+        severity: i.stock === 0 ? 'danger' : 'warning',
+        read:     false,
+      }))
+  }
+}
+
+// ─── DAILY REPORT ─────────────────────────────────────────
+export const dailyReportApi = {
+  getReport: async (date) => {
+    await delay(400)
+    const target = date || new Date().toISOString().split('T')[0]
+    const daySales = runtimeSales.filter(s => s.date === target)
+
+    const totalRevenue = daySales.reduce((s, t) => s + t.total, 0)
+    const totalUnits   = daySales.reduce((s, t) => s + t.qty, 0)
+    const totalTx      = daySales.length
+
+    // By staff
+    const staffMap = {}
+    daySales.forEach(s => {
+      if (!staffMap[s.cashier]) staffMap[s.cashier] = { name: s.cashier, sales: 0, revenue: 0, units: 0 }
+      staffMap[s.cashier].sales   += 1
+      staffMap[s.cashier].revenue += s.total
+      staffMap[s.cashier].units   += s.qty
+    })
+    const byStaff = Object.values(staffMap)
+      .sort((a, b) => b.revenue - a.revenue)
+      .map(s => ({ ...s, revenue: parseFloat(s.revenue.toFixed(2)) }))
+
+    // By product
+    const productMap = {}
+    daySales.forEach(s => {
+      const key = `${s.productName} ${s.dosage}${s.unit}`
+      if (!productMap[key]) productMap[key] = { name: key, qty: 0, revenue: 0 }
+      productMap[key].qty     += s.qty
+      productMap[key].revenue += s.total
+    })
+    const byProduct = Object.values(productMap)
+      .sort((a, b) => b.revenue - a.revenue)
+      .map(p => ({ ...p, revenue: parseFloat(p.revenue.toFixed(2)) }))
+
+    // By method
+    const methodMap = {}
+    daySales.forEach(s => {
+      if (!methodMap[s.method]) methodMap[s.method] = { method: s.method, count: 0, revenue: 0 }
+      methodMap[s.method].count   += 1
+      methodMap[s.method].revenue += s.total
+    })
+    const byMethod = Object.values(methodMap)
+      .map(m => ({ ...m, revenue: parseFloat(m.revenue.toFixed(2)) }))
+
+    return {
+      date: target,
+      totalRevenue: parseFloat(totalRevenue.toFixed(2)),
+      totalUnits,
+      totalTx,
+      byStaff,
+      byProduct,
+      byMethod,
+      sales: daySales,
+    }
+  },
+
+  getAvailableDates: async () => {
+    await delay(100)
+    return [...new Set(runtimeSales.map(s => s.date))].sort().reverse()
+  }
+}

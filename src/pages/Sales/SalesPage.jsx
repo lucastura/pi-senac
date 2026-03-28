@@ -7,17 +7,18 @@ import {
 import { inventoryApi, salesApi } from '../../mock/api'
 import { useAuth }     from '../../context/AuthContext'
 import { useLanguage } from '../../context/LanguageContext'
-import PageHeader      from '../../components/PageHeader'
-import Badge           from '../../components/Badge'
-import Button          from '../../components/Button'
-import SearchInput     from '../../components/SearchInput'
-import SelectFilter    from '../../components/SelectFilter'
-import PageWrapper     from '../../components/PageWrapper'
+import { useToast }    from '../../context/ToastContext'
+import PageHeader      from '../../components/layout/PageHeader'
+import Badge           from '../../components/ui/Badge'
+import Button          from '../../components/ui/Button'
+import SearchInput     from '../../components/forms/SearchInput'
+import SelectFilter    from '../../components/forms/SelectFilter'
+import PageWrapper     from '../../components/layout/PageWrapper'
 
 const PAYMENT_METHODS = [
-  { key: 'Card',  label: 'Cartão',   icon: CreditCard  },
-  { key: 'Cash',  label: 'Dinheiro', icon: Banknote    },
-  { key: 'PIX',   label: 'PIX',      icon: Smartphone  },
+  { key: 'Card', label: 'Cartão',   icon: CreditCard },
+  { key: 'Cash', label: 'Dinheiro', icon: Banknote   },
+  { key: 'PIX',  label: 'PIX',      icon: Smartphone },
 ]
 
 const methodVariant = { Card: 'primary', Cash: 'success', PIX: 'warning' }
@@ -35,8 +36,9 @@ function SectionTitle({ children }) {
 }
 
 export default function SalesPage() {
-  const { user }   = useAuth()
-  const { t }      = useLanguage()
+  const { user }              = useAuth()
+  const { t }                 = useLanguage()
+  const { success }           = useToast()
 
   const [products,    setProducts]    = useState([])
   const [categories,  setCategories]  = useState([])
@@ -49,7 +51,6 @@ export default function SalesPage() {
   const [method,      setMethod]      = useState('Card')
   const [history,     setHistory]     = useState([])
   const [loadingHist, setLoadingHist] = useState(true)
-  const [success,     setSuccess]     = useState(false)
   const [processing,  setProcessing]  = useState(false)
 
   useEffect(() => {
@@ -80,7 +81,11 @@ export default function SalesPage() {
   const addToCart = (product) => {
     setCart(prev => {
       const exists = prev.find(c => c.id === product.id)
-      if (exists) return prev.map(c => c.id === product.id ? { ...c, qty: Math.min(c.qty + 1, product.stock) } : c)
+      if (exists) return prev.map(c =>
+        c.id === product.id
+          ? { ...c, qty: Math.min(c.qty + 1, product.stock) }
+          : c
+      )
       return [...prev, { ...product, qty: 1 }]
     })
   }
@@ -94,6 +99,7 @@ export default function SalesPage() {
 
   const removeFromCart = (id) => setCart(prev => prev.filter(c => c.id !== id))
   const clearCart      = ()   => setCart([])
+
   const cartTotal = cart.reduce((s, c) => s + c.price * c.qty, 0)
   const cartCount = cart.reduce((s, c) => s + c.qty, 0)
 
@@ -104,44 +110,41 @@ export default function SalesPage() {
     setHistory(prev => [...newSales.reverse(), ...prev])
     clearCart()
     setProcessing(false)
-    setSuccess(true)
-    setTimeout(() => setSuccess(false), 3000)
+    success('Venda concluída!', 'A transação foi registrada com sucesso.')
   }
 
   return (
     <PageWrapper>
       <PageHeader title={t.salesTitle} subtitle={t.salesSubtitle} />
 
-      {success && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '0.75rem',
-          background: 'rgba(22,163,74,0.1)', border: '1px solid rgba(22,163,74,0.3)',
-          borderRadius: 'var(--radius-md)', padding: '0.85rem 1.2rem',
-          color: 'var(--color-success)', fontWeight: 600, fontSize: '0.875rem',
-        }}>
-          <CheckCircle size={18} />
-          {t.saleSuccess}
-        </div>
-      )}
-
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '1.25rem', alignItems: 'start' }}>
 
-        {/* Product Catalog */}
+        {/* ── Product Catalog ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+
+          {/* Filters */}
           <div style={{
-            background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-md)', padding: '0.9rem 1.1rem',
-            display: 'flex', gap: '0.65rem', flexWrap: 'wrap', boxShadow: 'var(--shadow-sm)',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-md)',
+            padding: '0.9rem 1.1rem',
+            display: 'flex', gap: '0.65rem', flexWrap: 'wrap',
+            boxShadow: 'var(--shadow-sm)',
           }}>
             <SearchInput value={search} onChange={setSearch} placeholder={t.searchProduct} />
             <SelectFilter value={catFilter} onChange={setCatFilter} options={categories} placeholder={t.allCategories} />
             <SelectFilter value={dosFilter} onChange={setDosFilter} options={dosages.map(String)} placeholder={t.allDosagesShort} />
           </div>
 
+          {/* Product Grid */}
           {loadingProd ? (
             <p style={{ color: 'var(--color-text-muted)' }}>{t.loading}</p>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '0.75rem' }}>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              gap: '0.75rem',
+            }}>
               {filtered.map(product => {
                 const inCart = cart.find(c => c.id === product.id)
                 return (
@@ -151,8 +154,10 @@ export default function SalesPage() {
                     style={{
                       background: 'var(--color-surface)',
                       border: `2px solid ${inCart ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                      borderRadius: 'var(--radius-md)', padding: '1rem',
-                      cursor: 'pointer', transition: 'all var(--transition)',
+                      borderRadius: 'var(--radius-md)',
+                      padding: '1rem',
+                      cursor: 'pointer',
+                      transition: 'all var(--transition)',
                       boxShadow: inCart ? 'var(--shadow-md)' : 'var(--shadow-sm)',
                       position: 'relative',
                     }}
@@ -184,8 +189,12 @@ export default function SalesPage() {
                   </div>
                 )
               })}
+
               {filtered.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                <div style={{
+                  gridColumn: '1 / -1', padding: '2.5rem',
+                  textAlign: 'center', color: 'var(--color-text-muted)',
+                }}>
                   {t.noProductsFound2}
                 </div>
               )}
@@ -193,65 +202,116 @@ export default function SalesPage() {
           )}
         </div>
 
-        {/* Cart */}
+        {/* ── Cart Panel ── */}
         <div style={{
-          background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-md)',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          background: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-md)',
+          boxShadow: 'var(--shadow-md)',
+          display: 'flex', flexDirection: 'column',
+          overflow: 'hidden',
           position: 'sticky', top: '76px',
         }}>
-          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+
+          {/* Cart Header */}
+          <div style={{
+            padding: '1rem 1.25rem',
+            borderBottom: '1px solid var(--color-border)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <ShoppingCart size={18} color="var(--color-primary)" />
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-text)' }}>{t.cart}</span>
+              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-text)' }}>
+                {t.cart}
+              </span>
               {cartCount > 0 && <Badge label={`${cartCount} ${t.items}`} variant="primary" />}
             </div>
             {cart.length > 0 && (
-              <button onClick={clearCart} style={{ background: 'none', border: 'none', color: 'var(--color-danger)', fontSize: '0.78rem', cursor: 'pointer', fontWeight: 600 }}>
+              <button
+                onClick={clearCart}
+                style={{
+                  background: 'none', border: 'none',
+                  color: 'var(--color-danger)',
+                  fontSize: '0.78rem', cursor: 'pointer', fontWeight: 600,
+                }}
+              >
                 {t.clearCart}
               </button>
             )}
           </div>
 
+          {/* Cart Items */}
           <div style={{ flex: 1, overflowY: 'auto', maxHeight: '320px' }}>
             {cart.length === 0 ? (
-              <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-                <ShoppingCart size={28} style={{ opacity: 0.25, marginBottom: '0.5rem' }} /><br />
-                {t.addToCart}
+              <div style={{
+                padding: '2.5rem 1rem', textAlign: 'center',
+                color: 'var(--color-text-muted)', fontSize: '0.85rem',
+              }}>
+                <ShoppingCart size={28} style={{ opacity: 0.25, marginBottom: '0.5rem' }} />
+                <br />{t.addToCart}
               </div>
             ) : cart.map(item => (
-              <div key={item.id} style={{ padding: '0.75rem 1.25rem', borderBottom: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <div key={item.id} style={{
+                padding: '0.75rem 1.25rem',
+                borderBottom: '1px solid var(--color-border)',
+                display: 'flex', flexDirection: 'column', gap: '0.35rem',
+              }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
-                    <p style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--color-text)' }}>{item.name}</p>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{item.dosage}{item.unit} · R$ {item.price.toFixed(2)}</p>
+                    <p style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--color-text)' }}>
+                      {item.name}
+                    </p>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                      {item.dosage}{item.unit} · R$ {item.price.toFixed(2)}
+                    </p>
                   </div>
-                  <button onClick={() => removeFromCart(item.id)} style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
+                  <button
+                    onClick={() => removeFromCart(item.id)}
+                    style={{
+                      background: 'none', border: 'none',
+                      color: 'var(--color-text-muted)', cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', padding: '2px',
+                    }}
+                  >
                     <Trash2 size={14} />
                   </button>
                 </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    {[[-1, Minus], [1, Plus]].map(([delta, Icon]) => (
-                      <button
-                        key={delta}
-                        onClick={() => updateQty(item.id, delta)}
-                        disabled={delta === 1 && item.qty >= item.stock}
-                        style={{
-                          width: '24px', height: '24px', borderRadius: '50%',
-                          border: '1px solid var(--color-border)',
-                          background: 'var(--color-surface-alt)',
-                          color: 'var(--color-text)', cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          opacity: delta === 1 && item.qty >= item.stock ? 0.4 : 1,
-                        }}
-                      >
-                        <Icon size={12} />
-                      </button>
-                    ))}
-                    <span style={{ fontWeight: 700, fontSize: '0.9rem', minWidth: '20px', textAlign: 'center', color: 'var(--color-text)' }}>
+                    <button
+                      onClick={() => updateQty(item.id, -1)}
+                      style={{
+                        width: '24px', height: '24px', borderRadius: '50%',
+                        border: '1px solid var(--color-border)',
+                        background: 'var(--color-surface-alt)',
+                        color: 'var(--color-text)', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <span style={{
+                      fontWeight: 700, fontSize: '0.9rem',
+                      minWidth: '20px', textAlign: 'center',
+                      color: 'var(--color-text)',
+                    }}>
                       {item.qty}
                     </span>
+                    <button
+                      onClick={() => updateQty(item.id, +1)}
+                      disabled={item.qty >= item.stock}
+                      style={{
+                        width: '24px', height: '24px', borderRadius: '50%',
+                        border: '1px solid var(--color-border)',
+                        background: 'var(--color-surface-alt)',
+                        color: 'var(--color-text)', cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        opacity: item.qty >= item.stock ? 0.4 : 1,
+                      }}
+                    >
+                      <Plus size={12} />
+                    </button>
                   </div>
                   <span style={{ fontWeight: 700, color: 'var(--color-success)', fontSize: '0.9rem' }}>
                     R$ {(item.price * item.qty).toFixed(2)}
@@ -275,8 +335,10 @@ export default function SalesPage() {
                     border: `2px solid ${method === key ? 'var(--color-primary)' : 'var(--color-border)'}`,
                     background: method === key ? 'rgba(37,99,235,0.08)' : 'var(--color-surface-alt)',
                     color: method === key ? 'var(--color-primary)' : 'var(--color-text-muted)',
-                    fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer',
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.3rem',
+                    fontWeight: 600, fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', gap: '0.3rem',
                     transition: 'all var(--transition)',
                   }}
                 >
@@ -287,33 +349,66 @@ export default function SalesPage() {
             </div>
           </div>
 
-          {/* Summary + Checkout */}
-          <div style={{ padding: '1rem 1.25rem', borderTop: '1px solid var(--color-border)', background: 'var(--color-surface-alt)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+          {/* Order Summary + Checkout */}
+          <div style={{
+            padding: '1rem 1.25rem',
+            borderTop: '1px solid var(--color-border)',
+            background: 'var(--color-surface-alt)',
+          }}>
+            <div style={{
+              display: 'flex', justifyContent: 'space-between',
+              marginBottom: '0.4rem', fontSize: '0.82rem',
+              color: 'var(--color-text-muted)',
+            }}>
               <span>{t.subtotal} ({cartCount} {t.items})</span>
               <span>R$ {cartTotal.toFixed(2)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1.1rem', fontWeight: 700, color: 'var(--color-text)' }}>
+            <div style={{
+              display: 'flex', justifyContent: 'space-between',
+              marginBottom: '1rem', fontSize: '1.1rem',
+              fontWeight: 700, color: 'var(--color-text)',
+            }}>
               <span>{t.total}</span>
-              <span style={{ color: 'var(--color-success)' }}>R$ {cartTotal.toFixed(2)}</span>
+              <span style={{ color: 'var(--color-success)' }}>
+                R$ {cartTotal.toFixed(2)}
+              </span>
             </div>
-            <Button onClick={handleCheckout} disabled={cart.length === 0 || processing} variant="primary" icon={CheckCircle} fullWidth>
-              {processing ? t.processing : `${t.confirmPayment} · R$ ${cartTotal.toFixed(2)}`}
+            <Button
+              onClick={handleCheckout}
+              disabled={cart.length === 0 || processing}
+              variant="primary"
+              icon={CheckCircle}
+              fullWidth
+            >
+              {processing
+                ? t.processing
+                : `${t.confirmPayment} · R$ ${cartTotal.toFixed(2)}`
+              }
             </Button>
           </div>
         </div>
       </div>
 
-      {/* Transaction History */}
+      {/* ── Transaction History ── */}
       <div style={{
-        background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-sm)',
+        overflow: 'hidden',
       }}>
-        <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{
+          padding: '1rem 1.25rem',
+          borderBottom: '1px solid var(--color-border)',
+          display: 'flex', alignItems: 'center', gap: '0.5rem',
+        }}>
           <Receipt size={17} color="var(--color-accent)" />
-          <h2 style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-text)' }}>{t.transactionHistory}</h2>
+          <h2 style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-text)' }}>
+            {t.transactionHistory}
+          </h2>
           <Badge label={`${history.length} ${t.total2}`} variant="muted" />
         </div>
+
         {loadingHist ? (
           <p style={{ padding: '1.5rem', color: 'var(--color-text-muted)' }}>{t.loading}</p>
         ) : (
@@ -336,14 +431,30 @@ export default function SalesPage() {
                   borderTop: '1px solid var(--color-border)',
                   background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)',
                 }}>
-                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>#{sale.id}</td>
-                  <td style={{ padding: '0.65rem 1rem', fontWeight: 600, color: 'var(--color-text)' }}>{sale.productName}</td>
-                  <td style={{ padding: '0.65rem 1rem' }}><Badge label={`${sale.dosage}${sale.unit}`} variant="primary" /></td>
-                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text)' }}>{sale.qty}</td>
-                  <td style={{ padding: '0.65rem 1rem', fontWeight: 700, color: 'var(--color-success)' }}>R$ {sale.total.toFixed(2)}</td>
-                  <td style={{ padding: '0.65rem 1rem' }}><Badge label={sale.method} variant={methodVariant[sale.method] || 'muted'} /></td>
-                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)' }}>{sale.cashier}</td>
-                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)' }}>{sale.date}</td>
+                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>
+                    #{sale.id}
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                    {sale.productName}
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem' }}>
+                    <Badge label={`${sale.dosage}${sale.unit}`} variant="primary" />
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text)' }}>
+                    {sale.qty}
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem', fontWeight: 700, color: 'var(--color-success)' }}>
+                    R$ {sale.total.toFixed(2)}
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem' }}>
+                    <Badge label={sale.method} variant={methodVariant[sale.method] || 'muted'} />
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)' }}>
+                    {sale.cashier}
+                  </td>
+                  <td style={{ padding: '0.65rem 1rem', color: 'var(--color-text-muted)' }}>
+                    {sale.date}
+                  </td>
                 </tr>
               ))}
             </tbody>
