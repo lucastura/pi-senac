@@ -1,20 +1,18 @@
-import { users, inventory, sales as initialSales } from './db'
+import { users, inventory as seedInventory, patients, dispensing as initialDispensing } from './db'
 
 // ── Simulated network delay ───────────────────────────────
 const delay = (ms = 300) => new Promise(res => setTimeout(res, ms))
 
-// ── Mutable runtime sales (resets on page refresh) ───────
-// We copy the initial sales from db.js into a local variable.
-// Any new sales added during the session are pushed here.
-// This never modifies db.js directly.
-let runtimeSales = [...initialSales]
+// ── Mutable runtime state (resets on page refresh) ───────
+let runtimeDispensing = [...initialDispensing]
+let runtimeInventory  = seedInventory.map(i => ({ ...i }))  // deep-copy so stock changes persist in session
 
 // ─── AUTH ─────────────────────────────────────────────────
 export const authApi = {
   login: async (email, password) => {
     await delay(600)
     const user = users.find(u => u.email === email && u.password === password)
-    if (!user) throw new Error('Invalid email or password.')
+    if (!user) throw new Error('E-mail ou senha inválidos.')
     const { password: _, ...safeUser } = user
     return safeUser
   },
@@ -24,83 +22,59 @@ export const authApi = {
 export const inventoryApi = {
   getAll: async () => {
     await delay()
-    return [...inventory]
+    return runtimeInventory.map(i => ({ ...i }))
   },
 
   getById: async (id) => {
     await delay()
-    return inventory.find(i => i.id === id)
+    const item = runtimeInventory.find(i => i.id === id)
+    return item ? { ...item } : undefined
   },
 
   getLowStock: async () => {
     await delay()
-    return inventory.filter(i => i.stock <= i.minStock)
+    return runtimeInventory.filter(i => i.stock <= i.minStock).map(i => ({ ...i }))
   },
 
   getNames: async () => {
     await delay()
-    return [...new Set(inventory.map(i => i.name))].sort()
+    return [...new Set(runtimeInventory.map(i => i.name))].sort()
   },
 
   getCategories: async () => {
     await delay()
-    return [...new Set(inventory.map(i => i.category))].sort()
+    return [...new Set(runtimeInventory.map(i => i.category))].sort()
   },
 
   getDosages: async () => {
     await delay()
-    return [...new Set(inventory.map(i => i.dosage))].sort((a, b) => a - b)
+    return [...new Set(runtimeInventory.map(i => i.dosage))].sort((a, b) => a - b)
   },
 
   filter: async ({ name = '', category = '', dosage = '' } = {}) => {
     await delay()
-    return inventory.filter(item => {
+    return runtimeInventory.filter(item => {
       const matchName     = name     ? item.name === name             : true
       const matchCategory = category ? item.category === category     : true
       const matchDosage   = dosage   ? item.dosage === Number(dosage) : true
       return matchName && matchCategory && matchDosage
-    })
-  },
-}
-
-// ─── SALES ────────────────────────────────────────────────
-export const salesApi = {
-  getAll: async () => {
-    await delay()
-    return [...runtimeSales]
+    }).map(i => ({ ...i }))
   },
 
-  getRecent: async (n = 5) => {
-    await delay()
-    return [...runtimeSales].slice(-n).reverse()
-  },
-
-  getTotal: async () => {
-    await delay()
-    return runtimeSales.reduce((sum, s) => sum + s.total, 0)
-  },
-
-  addSale: async (cartItems, method, cashier) => {
-    await delay(500)
-    const newSales = cartItems.map((item, idx) => ({
-      id:          runtimeSales.length + idx + 1,
-      productId:   item.id,
-      productName: item.name,
-      dosage:      item.dosage,
-      unit:        item.unit,
-      qty:         item.qty,
-      total:       parseFloat((item.price * item.qty).toFixed(2)),
-      date:        new Date().toISOString().split('T')[0],
-      cashier,
-      method,
-    }))
-    runtimeSales = [...runtimeSales, ...newSales]
-    return newSales
+  // Decrement stock after dispensing — called from DispensePage
+  dispense: async (id, qty) => {
+    await delay(200)
+    const item = runtimeInventory.find(i => i.id === id)
+    if (!item) throw new Error('Produto não encontrado no estoque.')
+    if (item.stock < qty) throw new Error(`Estoque insuficiente. Disponível: ${item.stock}`)
+    runtimeInventory = runtimeInventory.map(i =>
+      i.id === id ? { ...i, stock: i.stock - qty } : i
+    )
+    return { ...runtimeInventory.find(i => i.id === id) }
   },
 }
 
 // ─── USERS ────────────────────────────────────────────────
-// Mutable runtime users list (resets on refresh)
 let runtimeUsers = [...users]
 
 export const usersApi = {
@@ -112,12 +86,12 @@ export const usersApi = {
   addUser: async (userData) => {
     await delay(500)
     const exists = runtimeUsers.find(u => u.email === userData.email)
-    if (exists) throw new Error('A user with this email already exists.')
+    if (exists) throw new Error('Já existe um usuário com este e-mail.')
     const newUser = {
       id:       runtimeUsers.length + 1,
       active:   true,
       joined:   new Date().toISOString().split('T')[0],
-      password: '123456',   // default password for demo
+      password: '123456',
       ...userData,
     }
     runtimeUsers = [...runtimeUsers, newUser]
@@ -142,113 +116,12 @@ export const usersApi = {
   },
 }
 
-// ─── DASHBOARD STATS ──────────────────────────────────────
-export const dashboardApi = {
-  getStats: async () => {
-    await delay(500)
-    const totalRevenue  = runtimeSales.reduce((s, t) => s + t.total, 0)
-    const totalSales    = runtimeSales.length
-    const lowStock      = inventory.filter(i => i.stock <= i.minStock).length
-    const totalProducts = inventory.length
-    const activeUsers   = users.filter(u => u.active).length
-    return { totalRevenue, totalSales, lowStock, totalProducts, activeUsers }
-  },
-}
-
-// ─── REPORTS ──────────────────────────────────────────────
-export const reportsApi = {
-
-  // Revenue grouped by date
-  getRevenueByDate: async () => {
-    await delay()
-    const map = {}
-    runtimeSales.forEach(s => {
-      map[s.date] = (map[s.date] || 0) + s.total
-    })
-    return Object.entries(map)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, revenue]) => ({ date, revenue: parseFloat(revenue.toFixed(2)) }))
-  },
-
-  // Revenue grouped by payment method
-  getRevenueByMethod: async () => {
-    await delay()
-    const map = {}
-    runtimeSales.forEach(s => {
-      if (!map[s.method]) map[s.method] = { method: s.method, revenue: 0, count: 0 }
-      map[s.method].revenue += s.total
-      map[s.method].count   += 1
-    })
-    return Object.values(map).map(m => ({
-      ...m,
-      revenue: parseFloat(m.revenue.toFixed(2)),
-    }))
-  },
-
-  // Top selling products by quantity sold
-  getTopProducts: async (n = 5) => {
-    await delay()
-    const map = {}
-    runtimeSales.forEach(s => {
-      const key = `${s.productName} ${s.dosage}${s.unit}`
-      if (!map[key]) map[key] = { name: key, qty: 0, revenue: 0 }
-      map[key].qty     += s.qty
-      map[key].revenue += s.total
-    })
-    return Object.values(map)
-      .sort((a, b) => b.qty - a.qty)
-      .slice(0, n)
-      .map(p => ({ ...p, revenue: parseFloat(p.revenue.toFixed(2)) }))
-  },
-
-  // Revenue grouped by product category
-  getRevenueByCategory: async () => {
-    await delay()
-    const map = {}
-    runtimeSales.forEach(s => {
-      // Match category from inventory
-      const product = inventory.find(i => i.id === s.productId)
-      const cat = product?.category || 'Other'
-      if (!map[cat]) map[cat] = { category: cat, revenue: 0, qty: 0 }
-      map[cat].revenue += s.total
-      map[cat].qty     += s.qty
-    })
-    return Object.values(map)
-      .sort((a, b) => b.revenue - a.revenue)
-      .map(c => ({ ...c, revenue: parseFloat(c.revenue.toFixed(2)) }))
-  },
-
-  // Summary KPIs
-  getSummary: async () => {
-    await delay(400)
-    const totalRevenue  = runtimeSales.reduce((s, t) => s + t.total, 0)
-    const totalSales    = runtimeSales.length
-    const totalUnits    = runtimeSales.reduce((s, t) => s + t.qty, 0)
-    const avgOrderValue = totalSales ? totalRevenue / totalSales : 0
-    const topMethod     = (() => {
-      const map = {}
-      runtimeSales.forEach(s => { map[s.method] = (map[s.method] || 0) + 1 })
-      return Object.entries(map).sort((a, b) => b[1] - a[1])[0]?.[0] || '—'
-    })()
-    return {
-      totalRevenue:  parseFloat(totalRevenue.toFixed(2)),
-      totalSales,
-      totalUnits,
-      avgOrderValue: parseFloat(avgOrderValue.toFixed(2)),
-      topMethod,
-    }
-  },
-}
-
 // ─── SETTINGS ─────────────────────────────────────────────
-// Runtime user preferences (resets on refresh)
 let runtimePreferences = {
   notifications: {
-    lowStockAlerts:   true,
-    newSaleAlerts:    true,
-    userLoginAlerts:  false,
-    weeklyReports:    true,
-    emailDigest:      false,
+    lowStockAlerts:  true,
+    userLoginAlerts: false,
+    emailDigest:     false,
   }
 }
 
@@ -266,20 +139,18 @@ export const settingsApi = {
 
   updateProfile: async (profileData) => {
     await delay(500)
-    // In a real app this would update the user record
     return { success: true, ...profileData }
   },
 
   changePassword: async (current, next) => {
     await delay(600)
-    if (current !== '123456') throw new Error('Current password is incorrect.')
-    if (next.length < 6)      throw new Error('New password must be at least 6 characters.')
+    if (current !== '123456') throw new Error('Senha atual incorreta.')
+    if (next.length < 6)      throw new Error('A nova senha deve ter pelo menos 6 caracteres.')
     return { success: true }
   },
 }
 
 // ─── PATIENTS ─────────────────────────────────────────────
-import { patients } from './db'
 let runtimePatients = [...patients]
 
 export const patientsApi = {
@@ -299,6 +170,7 @@ export const patientsApi = {
       id:        runtimePatients.length + 1,
       lastVisit: new Date().toISOString().split('T')[0],
       active:    true,
+      notes:     '',
       ...data,
     }
     runtimePatients = [...runtimePatients, newPatient]
@@ -330,18 +202,119 @@ export const patientsApi = {
       p.name.toLowerCase().includes(q)      ||
       p.condition.toLowerCase().includes(q) ||
       p.doctor.toLowerCase().includes(q)    ||
-      p.email.toLowerCase().includes(q)
+      (p.email && p.email.toLowerCase().includes(q))
     )
   },
 }
+
+// ─── DISPENSING ───────────────────────────────────────────
+export const dispensingApi = {
+  getAll: async () => {
+    await delay()
+    return [...runtimeDispensing]
+  },
+
+  // Add a single dispensing record (called once per medicine line)
+  add: async (data) => {
+    await delay(150)
+    const newRecord = {
+      id:   runtimeDispensing.length + 1,
+      date: new Date().toISOString().split('T')[0],
+      time: new Date().toTimeString().slice(0, 5),
+      ...data,
+    }
+    runtimeDispensing = [...runtimeDispensing, newRecord]
+    return newRecord
+  },
+
+  // Submit a full dispensing session: array of { medicine, qty, note } for one patient
+  submitSession: async ({ patient, items, dispensedBy, dispensedById }) => {
+    await delay(600)
+    const date = new Date().toISOString().split('T')[0]
+    const time = new Date().toTimeString().slice(0, 5)
+    const records = []
+
+    for (const item of items) {
+      // Decrement stock
+      const inv = runtimeInventory.find(i => i.id === item.medicine.id)
+      if (!inv) throw new Error(`Produto ${item.medicine.name} não encontrado.`)
+      if (inv.stock < item.qty) throw new Error(`Estoque insuficiente para ${item.medicine.name} ${item.medicine.dosage}${item.medicine.unit}. Disponível: ${inv.stock}`)
+      runtimeInventory = runtimeInventory.map(i =>
+        i.id === item.medicine.id ? { ...i, stock: i.stock - item.qty } : i
+      )
+
+      // Save dispensing record
+      const record = {
+        id:              runtimeDispensing.length + records.length + 1,
+        date,
+        time,
+        patientId:       patient.id,
+        patientName:     patient.name,
+        medicineId:      item.medicine.id,
+        medicineName:    item.medicine.name,
+        medicineDosage:  item.medicine.dosage,
+        medicineUnit:    item.medicine.unit,
+        quantity:        item.qty,
+        dispensedBy,
+        dispensedById,
+        note:            item.note.trim(),
+      }
+      records.push(record)
+    }
+
+    runtimeDispensing = [...runtimeDispensing, ...records]
+    return records
+  },
+
+  getByDate: async (date) => {
+    await delay(300)
+    return runtimeDispensing.filter(d => d.date === date)
+  },
+
+  getAvailableDates: async () => {
+    await delay(100)
+    return [...new Set(runtimeDispensing.map(d => d.date))].sort().reverse()
+  },
+}
+
+// ─── DAILY REPORT ─────────────────────────────────────────
+export const dailyReportApi = {
+  getReport: async (date) => {
+    await delay(400)
+    const target   = date || new Date().toISOString().split('T')[0]
+    const dayItems = runtimeDispensing.filter(d => d.date === target)
+
+    const totalDispensings = dayItems.length
+    const totalUnits       = dayItems.reduce((s, d) => s + d.quantity, 0)
+    const uniquePatients   = [...new Set(dayItems.map(d => d.patientId))].length
+
+    const staffMap = {}
+    dayItems.forEach(d => {
+      if (!staffMap[d.dispensedBy]) {
+        staffMap[d.dispensedBy] = { name: d.dispensedBy, id: d.dispensedById, records: [] }
+      }
+      staffMap[d.dispensedBy].records.push(d)
+    })
+
+    const byStaff = Object.values(staffMap).sort((a, b) => a.name.localeCompare(b.name))
+
+    return { date: target, totalDispensings, totalUnits, uniquePatients, byStaff, all: dayItems }
+  },
+
+  getAvailableDates: async () => {
+    await delay(100)
+    return [...new Set(runtimeDispensing.map(d => d.date))].sort().reverse()
+  },
+}
+
 // ─── GLOBAL SEARCH ────────────────────────────────────────
 export const searchApi = {
   search: async (query) => {
     await delay(300)
     const q = query.toLowerCase().trim()
-    if (!q) return { products: [], patients: [], sales: [] }
+    if (!q) return { products: [], patients: [] }
 
-    const products = inventory.filter(i =>
+    const products = runtimeInventory.filter(i =>
       i.name.toLowerCase().includes(q)     ||
       i.category.toLowerCase().includes(q) ||
       i.supplier.toLowerCase().includes(q)
@@ -353,13 +326,7 @@ export const searchApi = {
       p.doctor.toLowerCase().includes(q)
     ).slice(0, 5)
 
-    const sales = runtimeSales.filter(s =>
-      s.productName.toLowerCase().includes(q) ||
-      s.cashier.toLowerCase().includes(q)     ||
-      s.method.toLowerCase().includes(q)
-    ).slice(0, 5)
-
-    return { products, patients: matchedPatients, sales }
+    return { products, patients: matchedPatients }
   }
 }
 
@@ -367,7 +334,7 @@ export const searchApi = {
 export const notificationsApi = {
   getLowStock: async () => {
     await delay(200)
-    return inventory
+    return runtimeInventory
       .filter(i => i.stock <= i.minStock)
       .map(i => ({
         id:       i.id,
@@ -377,68 +344,5 @@ export const notificationsApi = {
         severity: i.stock === 0 ? 'danger' : 'warning',
         read:     false,
       }))
-  }
-}
-
-// ─── DAILY REPORT ─────────────────────────────────────────
-export const dailyReportApi = {
-  getReport: async (date) => {
-    await delay(400)
-    const target = date || new Date().toISOString().split('T')[0]
-    const daySales = runtimeSales.filter(s => s.date === target)
-
-    const totalRevenue = daySales.reduce((s, t) => s + t.total, 0)
-    const totalUnits   = daySales.reduce((s, t) => s + t.qty, 0)
-    const totalTx      = daySales.length
-
-    // By staff
-    const staffMap = {}
-    daySales.forEach(s => {
-      if (!staffMap[s.cashier]) staffMap[s.cashier] = { name: s.cashier, sales: 0, revenue: 0, units: 0 }
-      staffMap[s.cashier].sales   += 1
-      staffMap[s.cashier].revenue += s.total
-      staffMap[s.cashier].units   += s.qty
-    })
-    const byStaff = Object.values(staffMap)
-      .sort((a, b) => b.revenue - a.revenue)
-      .map(s => ({ ...s, revenue: parseFloat(s.revenue.toFixed(2)) }))
-
-    // By product
-    const productMap = {}
-    daySales.forEach(s => {
-      const key = `${s.productName} ${s.dosage}${s.unit}`
-      if (!productMap[key]) productMap[key] = { name: key, qty: 0, revenue: 0 }
-      productMap[key].qty     += s.qty
-      productMap[key].revenue += s.total
-    })
-    const byProduct = Object.values(productMap)
-      .sort((a, b) => b.revenue - a.revenue)
-      .map(p => ({ ...p, revenue: parseFloat(p.revenue.toFixed(2)) }))
-
-    // By method
-    const methodMap = {}
-    daySales.forEach(s => {
-      if (!methodMap[s.method]) methodMap[s.method] = { method: s.method, count: 0, revenue: 0 }
-      methodMap[s.method].count   += 1
-      methodMap[s.method].revenue += s.total
-    })
-    const byMethod = Object.values(methodMap)
-      .map(m => ({ ...m, revenue: parseFloat(m.revenue.toFixed(2)) }))
-
-    return {
-      date: target,
-      totalRevenue: parseFloat(totalRevenue.toFixed(2)),
-      totalUnits,
-      totalTx,
-      byStaff,
-      byProduct,
-      byMethod,
-      sales: daySales,
-    }
-  },
-
-  getAvailableDates: async () => {
-    await delay(100)
-    return [...new Set(runtimeSales.map(s => s.date))].sort().reverse()
   }
 }

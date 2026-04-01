@@ -1,8 +1,8 @@
 import { useEffect, useState, useMemo } from 'react'
 import {
   UserRound, UserPlus, Pencil, Trash2,
-  ToggleLeft, ToggleRight, Phone, Mail,
-  Calendar, Stethoscope, Heart,
+  ToggleLeft, ToggleRight, Phone,
+  Calendar, Stethoscope, Heart, FileText,
 } from 'lucide-react'
 import { patientsApi, usersApi } from '../../mock/api'
 import { useLanguage }   from '../../context/LanguageContext'
@@ -45,6 +45,7 @@ const emptyForm = {
   email:     '',
   doctor:    '',
   condition: '',
+  notes:     '',
 }
 
 export default function PatientsPage() {
@@ -132,6 +133,7 @@ export default function PatientsPage() {
       email:     patient.email,
       doctor:    patient.doctor,
       condition: patient.condition,
+      notes:     patient.notes || '',
     })
     setFormError('')
     setModalOpen(true)
@@ -315,7 +317,7 @@ export default function PatientsPage() {
               {[
                 t.patientName, 'Idade', t.phone,
                 t.condition, t.doctor, t.lastVisit,
-                t.status, t.actions
+                t.notes, t.status, t.actions
               ].map(h => (
                 <th key={h} style={{
                   padding: '0.7rem 1rem', textAlign: 'left',
@@ -331,7 +333,7 @@ export default function PatientsPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <EmptyState
                     type="patients"
                     title={t.noPatients}
@@ -413,6 +415,34 @@ export default function PatientsPage() {
                     <Calendar size={13} />
                     {formatDate(patient.lastVisit)}
                   </div>
+                </td>
+
+                {/* Notes */}
+                <td style={{ padding: '0.85rem 1rem', maxWidth: '200px' }}>
+                  {patient.notes ? (
+                    <span
+                      title={patient.notes}
+                      style={{
+                        display: 'flex', alignItems: 'flex-start', gap: '0.3rem',
+                        color: 'var(--color-text-muted)', fontSize: '0.78rem',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <FileText size={12} style={{ flexShrink: 0, marginTop: '0.1rem', color: 'var(--color-accent)' }} />
+                      <span style={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}>
+                        {patient.notes}
+                      </span>
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem', fontStyle: 'italic', opacity: 0.5 }}>
+                      —
+                    </span>
+                  )}
                 </td>
 
                 {/* Status */}
@@ -591,6 +621,22 @@ export default function PatientsPage() {
               </datalist>
             </FormField>
           </div>
+
+          {/* Row 4: Notes */}
+          <FormField label={t.notes}>
+            <textarea
+              style={{
+                ...inputStyle,
+                minHeight: '90px',
+                resize: 'vertical',
+                lineHeight: 1.55,
+                fontFamily: 'inherit',
+              }}
+              placeholder="Observações clínicas, histórico, alergias conhecidas..."
+              value={form.notes}
+              onChange={e => handleFormChange('notes', e.target.value)}
+            />
+          </FormField>
 
           {/* Age preview */}
           {form.dob && (

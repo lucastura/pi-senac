@@ -19,7 +19,7 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     const ok = await login(email, password)
-    if (ok) navigate('/dashboard')
+    if (ok) navigate('/dispense')
   }
 
   const quickLogin = async (role) => {
@@ -29,7 +29,7 @@ export default function LoginPage() {
       staff:  { email: 'staff@clinic.com',  password: '123456' },
     }
     const ok = await login(creds[role].email, creds[role].password)
-    if (ok) navigate('/dashboard')
+    if (ok) navigate('/dispense')
   }
 
   return (

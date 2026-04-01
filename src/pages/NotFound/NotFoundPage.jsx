@@ -113,7 +113,7 @@ export default function NotFoundPage() {
 
       {/* Back button */}
       <button
-        onClick={() => navigate('/dashboard')}
+        onClick={() => navigate('/daily-report')}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
           padding: '0.75rem 1.75rem',
@@ -135,7 +135,7 @@ export default function NotFoundPage() {
         }}
       >
         <Home size={17} strokeWidth={2} />
-        {t.backToDashboard}
+        {t.backToHome}
       </button>
     </div>
   )

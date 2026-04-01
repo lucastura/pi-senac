@@ -6,17 +6,16 @@ import { useLanguage }   from '../context/LanguageContext'
 import { searchApi }     from '../mock/api'
 import { useDebounce }   from '../hooks/useDebounce'
 import {
-  LayoutDashboard, Package, ShoppingCart,
-  BarChart2, Users, Settings, LogOut,
+  Package, Users, Settings, LogOut,
   Sun, Search, Command, UserRound,
-  Pill, Receipt, ArrowRight,
+  Pill, ArrowRight, ClipboardList,
 } from 'lucide-react'
+
 
 const SECTIONS = {
   commands:  { label: 'Comandos',  color: 'var(--color-primary)' },
   products:  { label: 'Produtos',  color: 'var(--color-success)' },
   patients:  { label: 'Pacientes', color: 'var(--color-accent)'  },
-  sales:     { label: 'Vendas',    color: 'var(--color-warning)'  },
 }
 
 export default function CommandPalette({ open, onClose }) {
@@ -27,31 +26,29 @@ export default function CommandPalette({ open, onClose }) {
 
   const [query,    setQuery]    = useState('')
   const [selected, setSelected] = useState(0)
-  const [results,  setResults]  = useState({ products: [], patients: [], sales: [] })
+  const [results,  setResults]  = useState({ products: [], patients: [] })
   const [loading,  setLoading]  = useState(false)
   const inputRef               = useRef(null)
   const debouncedQuery         = useDebounce(query, 250)
 
   const baseCommands = [
-    { id: 'dash',     label: t.goToDashboard, icon: LayoutDashboard, action: 'nav', target: '/dashboard', roles: ['admin','doctor','staff'], section: 'commands' },
-    { id: 'inv',      label: t.goToInventory, icon: Package,         action: 'nav', target: '/inventory', roles: ['admin','staff'],          section: 'commands' },
-    { id: 'sales',    label: t.goToSales,     icon: ShoppingCart,    action: 'nav', target: '/sales',     roles: ['admin','staff'],          section: 'commands' },
-    { id: 'reports',  label: t.goToReports,   icon: BarChart2,       action: 'nav', target: '/reports',   roles: ['admin','doctor'],         section: 'commands' },
-    { id: 'patients', label: t.goToPatients || 'Ir para Pacientes', icon: UserRound, action: 'nav', target: '/patients', roles: ['admin','doctor'], section: 'commands' },
-    { id: 'users',    label: t.goToUsers,     icon: Users,           action: 'nav', target: '/users',     roles: ['admin'],                  section: 'commands' },
-    { id: 'settings', label: t.goToSettings,  icon: Settings,        action: 'nav', target: '/settings',  roles: ['admin','doctor','staff'], section: 'commands' },
-    { id: 'theme',    label: t.toggleTheme,   icon: Sun,             action: 'theme',                     roles: ['admin','doctor','staff'], section: 'commands' },
-    { id: 'logout',   label: t.logout,        icon: LogOut,          action: 'logout',                    roles: ['admin','doctor','staff'], section: 'commands' },
+    { id: 'patients',    label: t.goToPatients,    icon: UserRound,    action: 'nav', target: '/patients',     roles: ['admin','doctor'],         section: 'commands' },
+    { id: 'dispense',    label: t.goToDispense,    icon: Pill,         action: 'nav', target: '/dispense',     roles: ['admin','doctor','staff'], section: 'commands' },
+    { id: 'inv',         label: t.goToInventory,   icon: Package,      action: 'nav', target: '/inventory',    roles: ['admin','staff'],          section: 'commands' },
+    { id: 'dailyrep',    label: t.goToDailyReport, icon: ClipboardList,action: 'nav', target: '/daily-report', roles: ['admin','doctor','staff'], section: 'commands' },
+    { id: 'users',       label: t.goToUsers,       icon: Users,        action: 'nav', target: '/users',        roles: ['admin'],                  section: 'commands' },
+    { id: 'settings',    label: t.goToSettings,    icon: Settings,     action: 'nav', target: '/settings',     roles: ['admin','doctor','staff'], section: 'commands' },
+    { id: 'theme',       label: t.toggleTheme,     icon: Sun,          action: 'theme',                        roles: ['admin','doctor','staff'], section: 'commands' },
+    { id: 'logout',      label: t.logout,          icon: LogOut,       action: 'logout',                       roles: ['admin','doctor','staff'], section: 'commands' },
   ]
 
   const filteredCommands = baseCommands
     .filter(c => hasRole(...c.roles))
     .filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase()))
 
-  // Search across app when query exists
   useEffect(() => {
     if (!debouncedQuery.trim()) {
-      setResults({ products: [], patients: [], sales: [] })
+      setResults({ products: [], patients: [] })
       return
     }
     setLoading(true)
@@ -61,13 +58,12 @@ export default function CommandPalette({ open, onClose }) {
     })
   }, [debouncedQuery])
 
-  // Build flat list of all items for keyboard nav
   const allItems = [
     ...filteredCommands,
     ...results.products.map(p => ({
       id:      `p-${p.id}`,
       label:   `${p.name} ${p.dosage}${p.unit}`,
-      sub:     `${p.category} · R$ ${p.price.toFixed(2)} · Estoque: ${p.stock}`,
+      sub:     `${p.category} · Estoque: ${p.stock}`,
       icon:    Pill,
       action:  'nav',
       target:  '/inventory',
@@ -82,22 +78,13 @@ export default function CommandPalette({ open, onClose }) {
       target:  '/patients',
       section: 'patients',
     })),
-    ...results.sales.map(s => ({
-      id:      `s-${s.id}`,
-      label:   `${s.productName} ${s.dosage}${s.unit}`,
-      sub:     `${s.cashier} · R$ ${s.total.toFixed(2)} · ${s.date}`,
-      icon:    Receipt,
-      action:  'nav',
-      target:  '/sales',
-      section: 'sales',
-    })),
   ]
 
   useEffect(() => {
     if (open) {
       setQuery('')
       setSelected(0)
-      setResults({ products: [], patients: [], sales: [] })
+      setResults({ products: [], patients: [] })
       setTimeout(() => inputRef.current?.focus(), 50)
     }
   }, [open])
@@ -126,7 +113,6 @@ export default function CommandPalette({ open, onClose }) {
 
   if (!open) return null
 
-  // Group items by section for rendering
   const sections = {}
   allItems.forEach((item, idx) => {
     if (!sections[item.section]) sections[item.section] = []
@@ -169,7 +155,7 @@ export default function CommandPalette({ open, onClose }) {
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleKey}
-            placeholder="Buscar em todo o sistema..."
+            placeholder="Buscar produtos, pacientes ou navegar..."
             style={{
               flex: 1, border: 'none', outline: 'none',
               background: 'transparent',
@@ -209,14 +195,13 @@ export default function CommandPalette({ open, onClose }) {
               color: 'var(--color-text-muted)', fontSize: '0.82rem',
               textAlign: 'center',
             }}>
-              Digite para buscar produtos, pacientes, vendas ou navegar...
+              Digite para buscar produtos, pacientes ou navegar...
             </div>
           ) : (
             Object.entries(sections).map(([sectionKey, items]) => {
               const sectionInfo = SECTIONS[sectionKey] || { label: sectionKey, color: 'var(--color-primary)' }
               return (
                 <div key={sectionKey}>
-                  {/* Section Header */}
                   <div style={{
                     padding: '0.55rem 1.1rem 0.3rem',
                     display: 'flex', alignItems: 'center', gap: '0.5rem',
@@ -234,7 +219,6 @@ export default function CommandPalette({ open, onClose }) {
                     </span>
                   </div>
 
-                  {/* Items */}
                   {items.map(item => {
                     const Icon       = item.icon
                     const isSelected = item._idx === selected
@@ -260,11 +244,7 @@ export default function CommandPalette({ open, onClose }) {
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                           flexShrink: 0,
                         }}>
-                          <Icon
-                            size={15}
-                            color={isSelected ? '#fff' : sectionInfo.color}
-                            strokeWidth={2}
-                          />
+                          <Icon size={15} color={isSelected ? '#fff' : sectionInfo.color} strokeWidth={2} />
                         </div>
 
                         <div style={{ flex: 1, minWidth: 0 }}>

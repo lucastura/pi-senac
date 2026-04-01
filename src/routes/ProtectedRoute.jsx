@@ -7,7 +7,7 @@ export default function ProtectedRoute({ allowedRoles }) {
   if (!user) return <Navigate to="/login" replace />
 
   if (allowedRoles && !allowedRoles.includes(user.role))
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to="/dispense" replace />
 
   return <Outlet />
 }

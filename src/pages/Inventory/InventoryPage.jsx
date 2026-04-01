@@ -91,7 +91,6 @@ export default function InventoryPage() {
     { label: t.dosage,   key: 'dosage'   },
     { label: t.stock,    key: 'stock'    },
     { label: t.minStock, key: 'minStock' },
-    { label: t.price,    key: 'price'    },
     { label: t.supplier, key: 'supplier' },
     { label: t.expiry,   key: 'expiry'   },
     { label: t.status,   key: null       },
@@ -189,7 +188,7 @@ export default function InventoryPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
+                <td colSpan={8} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
                   <Package size={32} style={{ marginBottom: '0.5rem', opacity: 0.3 }} /><br />
                   {t.noProductsFound}
                 </td>
@@ -212,7 +211,6 @@ export default function InventoryPage() {
                     {item.stock}
                   </td>
                   <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>{item.minStock}</td>
-                  <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)', fontWeight: 500 }}>R$ {item.price.toFixed(2)}</td>
                   <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)' }}>{item.supplier}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>
                     <Badge label={expiryStatus.label} variant={expiryStatus.variant} />
@@ -232,9 +230,7 @@ export default function InventoryPage() {
           fontSize: '0.78rem', color: 'var(--color-text-muted)',
         }}>
           <span>{t.showingProducts} {filtered.length} {t.of} {items.length} produtos</span>
-          <span>{t.totalStockValue}: <strong style={{ color: 'var(--color-text)' }}>
-            R$ {filtered.reduce((s, i) => s + i.stock * i.price, 0).toFixed(2)}
-          </strong></span>
+          <span>{lowStockCount > 0 && `${lowStockCount} ${t.productsNeedAttention}`}</span>
         </div>
       </div>
     </PageWrapper>

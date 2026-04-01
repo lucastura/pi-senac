@@ -449,22 +449,10 @@ export default function SettingsPage() {
               onChange={v => handleNotifToggle('lowStockAlerts', v)}
             />
             <ToggleRow
-              label={t.newSaleAlertsLabel}
-              subtitle={t.newSaleAlertsSub}
-              checked={notifs.newSaleAlerts}
-              onChange={v => handleNotifToggle('newSaleAlerts', v)}
-            />
-            <ToggleRow
               label={t.userLoginAlertsLabel}
               subtitle={t.userLoginAlertsSub}
               checked={notifs.userLoginAlerts}
               onChange={v => handleNotifToggle('userLoginAlerts', v)}
-            />
-            <ToggleRow
-              label={t.weeklyReportsLabel}
-              subtitle={t.weeklyReportsSub}
-              checked={notifs.weeklyReports}
-              onChange={v => handleNotifToggle('weeklyReports', v)}
             />
             <ToggleRow
               label={t.emailDigestLabel}
