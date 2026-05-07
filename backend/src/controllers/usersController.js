@@ -1,50 +1,56 @@
 const bcrypt = require('bcryptjs')
-const { getAll, getById, insert, update, remove, nextId } = require('../cache/db')
+const db = require('../config/db')
 
-const safe = ({ password: _, ...u }) => u
-
-exports.getAll = (_req, res, next) => {
+exports.getAll = async (_req, res, next) => {
   try {
-    res.json(getAll('users').map(safe))
+    const [users] = await db.query('SELECT id, name, email, role, active, joined_date as joined FROM users')
+    res.json(users)
   } catch (err) { next(err) }
 }
 
-exports.create = (req, res, next) => {
+exports.create = async (req, res, next) => {
   try {
     const { name, email, role } = req.body
-    if (!name)  return res.status(400).json({ error: 'O nome é obrigatório.' })
-    if (!email) return res.status(400).json({ error: 'O e-mail é obrigatório.' })
-    if (!role)  return res.status(400).json({ error: 'O perfil é obrigatório.' })
-    const exists = getAll('users').find(u => u.email === email)
-    if (exists) return res.status(409).json({ error: 'Já existe um usuário com este e-mail.' })
-    const user = {
-      id:       nextId('users'),
-      name, email, role,
-      password: bcrypt.hashSync('123456', 10),
-      active:   true,
-      joined:   new Date().toISOString().split('T')[0],
-    }
-    insert('users', user)
-    res.status(201).json(safe(user))
+    if (!name || !email || !role) return res.status(400).json({ error: 'Nome, e-mail e perfil são obrigatórios.' })
+
+    const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email])
+    if (existing.length > 0) return res.status(409).json({ error: 'Já existe um usuário com este e-mail.' })
+
+    const hash = bcrypt.hashSync('123456', 10)
+    const joined = new Date().toISOString().split('T')[0]
+
+    const [result] = await db.query(
+      'INSERT INTO users (name, email, role, password_hash, active, joined_date) VALUES (?, ?, ?, ?, ?, ?)',
+      [name, email, role, hash, true, joined]
+    )
+
+    res.status(201).json({ id: result.insertId, name, email, role, active: true, joined })
   } catch (err) { next(err) }
 }
 
-exports.toggleActive = (req, res, next) => {
+exports.toggleActive = async (req, res, next) => {
   try {
-    const u = getById('users', req.params.id)
-    if (!u) return res.status(404).json({ error: 'Usuário não encontrado.' })
-    if (u.id === req.user.id) return res.status(400).json({ error: 'Não é possível desativar sua própria conta.' })
-    const updated = update('users', req.params.id, { active: !u.active })
-    res.json(safe(updated))
+    const { id } = req.params
+    if (Number(id) === req.user.id) return res.status(400).json({ error: 'Não é possível desativar sua própria conta.' })
+
+    const [users] = await db.query('SELECT active FROM users WHERE id = ?', [id])
+    if (!users.length) return res.status(404).json({ error: 'Usuário não encontrado.' })
+
+    const newActiveState = !users[0].active
+    await db.query('UPDATE users SET active = ? WHERE id = ?', [newActiveState, id])
+    
+    res.json({ id: Number(id), active: newActiveState })
   } catch (err) { next(err) }
 }
 
-exports.delete = (req, res, next) => {
+exports.delete = async (req, res, next) => {
   try {
-    const u = getById('users', req.params.id)
-    if (!u) return res.status(404).json({ error: 'Usuário não encontrado.' })
-    if (u.id === req.user.id) return res.status(400).json({ error: 'Não é possível excluir sua própria conta.' })
-    remove('users', req.params.id)
+    const { id } = req.params
+    if (Number(id) === req.user.id) return res.status(400).json({ error: 'Não é possível excluir sua própria conta.' })
+
+    const [result] = await db.query('DELETE FROM users WHERE id = ?', [id])
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Usuário não encontrado.' })
+
     res.json({ success: true })
   } catch (err) { next(err) }
 }

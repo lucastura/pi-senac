@@ -1,78 +1,110 @@
-const { getAll, getById, insert, update, remove, nextId } = require('../cache/db')
+const db = require('../config/db')
 
-exports.getAll = (req, res, next) => {
+// Utilitário para converter colunas do DB pro React
+const mapPatient = (p) => ({
+  ...p,
+  condition: p.condition_name,
+  lastVisit: p.last_visit,
+  doctor: p.doctor_id 
+})
+
+exports.getAll = async (req, res, next) => {
   try {
-    let pts = getAll('patients')
+    let query = 'SELECT * FROM patients'
+    const params = []
+
     if (req.query.active !== undefined) {
       const active = req.query.active !== 'false'
-      pts = pts.filter(p => p.active === active)
+      query += ' WHERE active = ?'
+      params.push(active)
     }
-    res.json(pts)
+
+    const [patients] = await db.query(query, params)
+    res.json(patients.map(mapPatient))
   } catch (err) { next(err) }
 }
 
-exports.search = (req, res, next) => {
+exports.search = async (req, res, next) => {
   try {
-    const q   = (req.query.q || '').toLowerCase().trim()
-    const pts = getAll('patients').filter(p =>
-      p.name.toLowerCase().includes(q)      ||
-      p.condition.toLowerCase().includes(q) ||
-      p.doctor.toLowerCase().includes(q)    ||
-      (p.email && p.email.toLowerCase().includes(q))
+    const q = (req.query.q || '').trim()
+    const searchTerm = `%${q}%`
+    const [patients] = await db.query(
+      `SELECT * FROM patients WHERE name LIKE ? OR condition_name LIKE ? OR email LIKE ?`,
+      [searchTerm, searchTerm, searchTerm]
     )
-    res.json(pts)
+    res.json(patients.map(mapPatient))
   } catch (err) { next(err) }
 }
 
-exports.getById = (req, res, next) => {
+exports.getById = async (req, res, next) => {
   try {
-    const p = getById('patients', req.params.id)
-    if (!p) return res.status(404).json({ error: 'Paciente não encontrado.' })
-    res.json(p)
+    const [rows] = await db.query('SELECT * FROM patients WHERE id = ?', [req.params.id])
+    if (!rows.length) return res.status(404).json({ error: 'Paciente não encontrado.' })
+    res.json(mapPatient(rows[0]))
   } catch (err) { next(err) }
 }
 
-exports.create = (req, res, next) => {
+exports.create = async (req, res, next) => {
   try {
-    const { name, dob, phone, email, doctor, condition, notes } = req.body
+    const { name, dob, phone, email, condition, notes, doctor } = req.body
     if (!name) return res.status(400).json({ error: 'O nome do paciente é obrigatório.' })
-    const p = {
-      id:        nextId('patients'),
-      name, dob: dob || '', phone: phone || '', email: email || '',
-      doctor: doctor || '', condition: condition || '', notes: notes || '',
-      lastVisit: new Date().toISOString().split('T')[0],
-      active:    true,
-      createdAt: new Date().toISOString(),
-    }
-    insert('patients', p)
-    res.status(201).json(p)
+
+    const lastVisit = new Date().toISOString().split('T')[0]
+
+    const [result] = await db.query(
+      `INSERT INTO patients (name, dob, phone, email, doctor_id, condition_name, notes, last_visit, active) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [name, dob || null, phone || null, email || null, doctor || null, condition || null, notes || null, lastVisit, true]
+    )
+
+    res.status(201).json({ id: result.insertId, ...req.body, active: true, lastVisit })
   } catch (err) { next(err) }
 }
 
-exports.update = (req, res, next) => {
+exports.update = async (req, res, next) => {
   try {
-    if (!getById('patients', req.params.id)) return res.status(404).json({ error: 'Paciente não encontrado.' })
-    const allowed = ['name','dob','phone','email','doctor','condition','notes','lastVisit','active']
     const patch = {}
-    allowed.forEach(f => { if (req.body[f] !== undefined) patch[f] = req.body[f] })
-    const updated = update('patients', req.params.id, patch)
-    res.json(updated)
+    if (req.body.name !== undefined) patch.name = req.body.name
+    if (req.body.dob !== undefined) patch.dob = req.body.dob
+    if (req.body.phone !== undefined) patch.phone = req.body.phone
+    if (req.body.email !== undefined) patch.email = req.body.email
+    if (req.body.doctor !== undefined) patch.doctor_id = req.body.doctor
+    if (req.body.condition !== undefined) patch.condition_name = req.body.condition
+    if (req.body.notes !== undefined) patch.notes = req.body.notes
+    if (req.body.lastVisit !== undefined) patch.last_visit = req.body.lastVisit
+    if (req.body.active !== undefined) patch.active = req.body.active
+
+    const updates = []
+    const values = []
+    for (const [key, value] of Object.entries(patch)) {
+      updates.push(`${key} = ?`)
+      values.push(value)
+    }
+
+    if (updates.length > 0) {
+      values.push(req.params.id)
+      const [result] = await db.query(`UPDATE patients SET ${updates.join(', ')} WHERE id = ?`, values)
+      if (result.affectedRows === 0) return res.status(404).json({ error: 'Paciente não encontrado.' })
+    }
+    res.json({ success: true })
   } catch (err) { next(err) }
 }
 
-exports.toggleActive = (req, res, next) => {
+exports.toggleActive = async (req, res, next) => {
   try {
-    const p = getById('patients', req.params.id)
-    if (!p) return res.status(404).json({ error: 'Paciente não encontrado.' })
-    const updated = update('patients', req.params.id, { active: !p.active })
-    res.json(updated)
+    const [rows] = await db.query('SELECT active FROM patients WHERE id = ?', [req.params.id])
+    if (!rows.length) return res.status(404).json({ error: 'Paciente não encontrado.' })
+
+    const newActive = !rows[0].active
+    await db.query('UPDATE patients SET active = ? WHERE id = ?', [newActive, req.params.id])
+    res.json({ id: req.params.id, active: newActive })
   } catch (err) { next(err) }
 }
 
-exports.delete = (req, res, next) => {
+exports.delete = async (req, res, next) => {
   try {
-    if (!getById('patients', req.params.id)) return res.status(404).json({ error: 'Paciente não encontrado.' })
-    remove('patients', req.params.id)
+    const [result] = await db.query('DELETE FROM patients WHERE id = ?', [req.params.id])
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Paciente não encontrado.' })
     res.json({ success: true })
   } catch (err) { next(err) }
 }

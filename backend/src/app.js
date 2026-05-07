@@ -1,6 +1,7 @@
-const express       = require('express')
-const cors          = require('cors')
-const errorHandler  = require('./middleware/errorHandler')
+const express      = require('express')
+const cors         = require('cors')
+const errorHandler = require('./middleware/errorHandler')
+const db           = require('./config/db') // Importado para o Health Check
 
 const authRoutes       = require('./routes/auth')
 const inventoryRoutes  = require('./routes/inventory')
@@ -16,8 +17,15 @@ const app = express()
 app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:4173'] }))
 app.use(express.json())
 
-// Health check
-app.get('/api/health', (_, res) => res.json({ status: 'ok', ts: new Date().toISOString() }))
+// Health check aprimorado: agora testa o status da aplicação E do banco de dados
+app.get('/api/health', async (_, res) => {
+  try {
+    await db.query('SELECT 1') // Query ultra-leve para testar o DB
+    res.json({ status: 'ok', database: 'connected', ts: new Date().toISOString() })
+  } catch (error) {
+    res.status(503).json({ status: 'error', database: 'disconnected', ts: new Date().toISOString() })
+  }
+})
 
 // Routes
 app.use('/api/auth',       authRoutes)

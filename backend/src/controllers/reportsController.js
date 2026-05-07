@@ -1,31 +1,54 @@
-const { getAll } = require('../cache/db')
+const db = require('../config/db')
 
-exports.getDates = (_req, res, next) => {
+exports.getDates = async (_req, res, next) => {
   try {
-    const dates = [...new Set(getAll('dispensing').map(d => d.date))].sort().reverse()
-    res.json(dates)
+    const [rows] = await db.query('SELECT DISTINCT dispense_date as date FROM dispensings ORDER BY dispense_date DESC')
+    res.json(rows.map(r => r.date))
   } catch (err) { next(err) }
 }
 
-exports.getDaily = (req, res, next) => {
+exports.getDaily = async (req, res, next) => {
   try {
-    const target   = req.query.date || new Date().toISOString().split('T')[0]
-    const dayItems = getAll('dispensing').filter(d => d.date === target)
+    const target = req.query.date || new Date().toISOString().split('T')[0]
+    
+    // JOIN para trazer o nome do operador junto com a dispensação
+    const [dayItems] = await db.query(
+      `SELECT d.*, u.name as dispensedBy 
+       FROM dispensings d 
+       LEFT JOIN users u ON d.user_id = u.id 
+       WHERE d.dispense_date = ?`, 
+      [target]
+    )
 
     const totalDispensings = dayItems.length
-    const totalUnits       = dayItems.reduce((s, d) => s + d.quantity, 0)
-    const uniquePatients   = new Set(dayItems.map(d => d.patientId)).size
+    const totalUnits = dayItems.reduce((s, d) => s + d.quantity, 0)
+    const uniquePatients = new Set(dayItems.map(d => d.patient_id)).size
 
     const staffMap = {}
+    const allFormatted = []
+
     dayItems.forEach(d => {
-      if (!staffMap[d.dispensedBy]) {
-        staffMap[d.dispensedBy] = { name: d.dispensedBy, id: d.dispensedById, records: [] }
+      const record = {
+        id: d.id,
+        date: d.dispense_date,
+        time: d.dispense_time,
+        patientId: d.patient_id,
+        medicineId: d.medicine_id,
+        quantity: d.quantity,
+        dispensedBy: d.dispensedBy || 'Desconhecido',
+        dispensedById: d.user_id,
+        note: d.note
       }
-      staffMap[d.dispensedBy].records.push(d)
+      allFormatted.push(record)
+
+      if (!staffMap[record.dispensedBy]) {
+        staffMap[record.dispensedBy] = { name: record.dispensedBy, id: record.dispensedById, records: [] }
+      }
+      staffMap[record.dispensedBy].records.push(record)
     })
 
     const byStaff = Object.values(staffMap).sort((a, b) => a.name.localeCompare(b.name))
 
-    res.json({ date: target, totalDispensings, totalUnits, uniquePatients, byStaff, all: dayItems })
+    res.json({ date: target, totalDispensings, totalUnits, uniquePatients, byStaff, all: allFormatted })
   } catch (err) { next(err) }
 }

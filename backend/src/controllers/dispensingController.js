@@ -1,77 +1,78 @@
-const { getAll, getById, insert, update, nextId } = require('../cache/db')
+const db = require('../config/db')
 
-exports.getAll = (_req, res, next) => {
+exports.getAll = async (_req, res, next) => {
   try {
-    res.json(getAll('dispensing'))
-  } catch (err) { next(err) }
-}
-
-exports.getByDate = (req, res, next) => {
-  try {
-    const records = getAll('dispensing').filter(d => d.date === req.params.date)
+    const [records] = await db.query('SELECT * FROM dispensings ORDER BY dispense_date DESC, dispense_time DESC')
     res.json(records)
   } catch (err) { next(err) }
 }
 
-exports.getDates = (_req, res, next) => {
+exports.getByDate = async (req, res, next) => {
   try {
-    const dates = [...new Set(getAll('dispensing').map(d => d.date))].sort().reverse()
-    res.json(dates)
+    const [records] = await db.query(
+      'SELECT * FROM dispensings WHERE dispense_date = ? ORDER BY dispense_time DESC', 
+      [req.params.date]
+    )
+    res.json(records)
   } catch (err) { next(err) }
 }
 
-/**
- * Submit a full dispensing session.
- * Body: { patient, items: [{ medicine, qty, note }], dispensedBy, dispensedById }
- */
-exports.submitSession = (req, res, next) => {
+exports.getDates = async (_req, res, next) => {
   try {
-    const { patient, items, dispensedBy, dispensedById } = req.body
-    if (!patient || !items || !items.length) {
-      return res.status(400).json({ error: 'Paciente e medicamentos são obrigatórios.' })
-    }
+    const [rows] = await db.query('SELECT DISTINCT dispense_date as date FROM dispensings ORDER BY dispense_date DESC')
+    // Retorna apenas o array de strings (ex: ['2024-06-05', '2024-06-04'])
+    res.json(rows.map(r => r.date))
+  } catch (err) { next(err) }
+}
 
-    const date    = new Date().toISOString().split('T')[0]
-    const time    = new Date().toTimeString().slice(0, 5)
+exports.submitSession = async (req, res, next) => {
+  const { patient, items, dispensedBy, dispensedById } = req.body
+  if (!patient || !items || !items.length) {
+    return res.status(400).json({ error: 'Paciente e medicamentos são obrigatórios.' })
+  }
+
+  const conn = await db.getConnection() // Inicia controle manual de transação
+  try {
+    await conn.beginTransaction()
+    
+    const date = new Date().toISOString().split('T')[0]
+    const time = new Date().toTimeString().slice(0, 5)
     const records = []
 
     for (const item of items) {
-      const inv = getById('inventory', item.medicine.id)
-      if (!inv) return res.status(404).json({ error: `Produto ${item.medicine.name} não encontrado.` })
       const qty = Number(item.qty)
-      if (inv.stock < qty) {
-        return res.status(409).json({ error: `Estoque insuficiente para ${inv.name} ${inv.dosage}${inv.unit || ''}. Disponível: ${inv.stock}` })
-      }
 
-      // Deduct stock
+      // 1. Bloqueia a linha do inventário para leitura segura (FOR UPDATE)
+      const [invRows] = await conn.query('SELECT * FROM inventory WHERE id = ? FOR UPDATE', [item.medicine.id])
+      const inv = invRows[0]
+
+      if (!inv) throw new Error(`Produto ${item.medicine.name} não encontrado.`)
+      if (inv.stock < qty) throw new Error(`Estoque insuficiente para ${inv.name}. Disponível: ${inv.stock}`)
+
+      // 2. Atualiza o estoque
       const newStock = inv.stock - qty
-      const newBoxes = inv.unitsPerBox
-        ? Math.floor(newStock / inv.unitsPerBox)
-        : (inv.stockBoxes != null ? Math.max(0, inv.stockBoxes - 1) : null)
-      update('inventory', inv.id, { stock: newStock, stockBoxes: newBoxes })
+      await conn.query('UPDATE inventory SET stock = ? WHERE id = ?', [newStock, inv.id])
 
-      // Create record
-      const record = {
-        id:             nextId('dispensing'),
-        date,
-        time,
-        patientId:      patient.id,
-        patientName:    patient.name,
-        medicineId:     inv.id,
-        medicineName:   inv.name,
-        medicineDosage: inv.dosage,
-        medicineUnit:   inv.unit,
-        therapeuticForm: inv.therapeuticForm || null,
-        batchNumber:    inv.batchNumber || null,
-        quantity:       qty,
-        dispensedBy,
-        dispensedById,
-        note:           (item.note || '').trim(),
-      }
-      insert('dispensing', record)
-      records.push(record)
+      // 3. Insere a dispensação
+      const [insertResult] = await conn.query(
+        `INSERT INTO dispensings 
+        (dispense_date, dispense_time, patient_id, medicine_id, quantity, user_id, note) 
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [date, time, patient.id, inv.id, qty, dispensedById, item.note || '']
+      )
+
+      records.push({ id: insertResult.insertId, ...item, date, time })
     }
 
+    await conn.commit() // Efetiva a transação no banco
     res.status(201).json(records)
-  } catch (err) { next(err) }
+  } catch (err) {
+    await conn.rollback() // Reverte tudo se algo der errado
+    if (err.message.includes('Estoque') || err.message.includes('não encontrado')) {
+      return res.status(409).json({ error: err.message })
+    }
+    next(err)
+  } finally {
+    conn.release() // Devolve a conexão ao pool
+  }
 }

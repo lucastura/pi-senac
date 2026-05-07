@@ -1,16 +1,29 @@
 /**
  * Thin fetch wrapper for the Ges-Far REST API.
- * Reads the JWT from module-level memory (set after login).
+ * Reads the JWT from localStorage to persist sessions across page reloads.
  * On 401, clears the token and reloads the page so AuthContext re-runs.
  */
 
 const BASE = import.meta.env.VITE_API_URL || '/api'
 
-let _token = null
+// Tenta pegar o token do localStorage ao inicializar o app
+let _token = localStorage.getItem('@gesfar:token') || null
 
-export const setToken  = (t) => { _token = t }
-export const clearToken = () => { _token = null }
-export const getToken  = ()  => _token
+export const setToken = (t) => { 
+  _token = t 
+  if (t) {
+    localStorage.setItem('@gesfar:token', t)
+  } else {
+    localStorage.removeItem('@gesfar:token')
+  }
+}
+
+export const clearToken = () => { 
+  _token = null 
+  localStorage.removeItem('@gesfar:token') 
+}
+
+export const getToken = () => _token
 
 async function request(method, path, body) {
   const headers = { 'Content-Type': 'application/json' }

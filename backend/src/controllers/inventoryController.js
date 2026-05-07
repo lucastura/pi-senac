@@ -1,113 +1,138 @@
-const { getAll, getById, insert, update, remove, nextId } = require('../cache/db')
+const db = require('../config/db')
 
-const safe = (item) => ({ ...item })
-
-exports.getAll = (req, res, next) => {
+exports.getAll = async (req, res, next) => {
   try {
     const { name, category, dosage, stock: stockFilter, lab } = req.query
-    let items = getAll('inventory')
-    if (name)        items = items.filter(i => i.name.toLowerCase().includes(name.toLowerCase()) || (i.activeName && i.activeName.toLowerCase().includes(name.toLowerCase())))
-    if (category)    items = items.filter(i => i.category === category)
-    if (dosage)      items = items.filter(i => i.dosage === Number(dosage))
-    if (lab)         items = items.filter(i => i.laboratory && i.laboratory.toLowerCase().includes(lab.toLowerCase()))
-    if (stockFilter === 'low') items = items.filter(i => i.stock <= i.minStock && i.stock > 0)
-    if (stockFilter === 'out') items = items.filter(i => i.stock === 0)
-    res.json(items.map(safe))
-  } catch (err) { next(err) }
-}
+    
+    let query = 'SELECT * FROM inventory WHERE 1=1'
+    const params = []
 
-exports.getById = (req, res, next) => {
-  try {
-    const item = getById('inventory', req.params.id)
-    if (!item) return res.status(404).json({ error: 'Produto não encontrado.' })
-    res.json(safe(item))
-  } catch (err) { next(err) }
-}
-
-exports.getLowStock = (_req, res, next) => {
-  try {
-    const low = getAll('inventory').filter(i => i.stock <= i.minStock)
-    res.json(low.map(safe))
-  } catch (err) { next(err) }
-}
-
-exports.create = (req, res, next) => {
-  try {
-    const {
-      name, activeName, indication, dosage, unit, therapeuticForm,
-      unitsPerBox, batchNumber, expiry, stock, stockBoxes, minStock, laboratory, category,
-    } = req.body
-    if (!name) return res.status(400).json({ error: 'O nome do medicamento é obrigatório.' })
-    const item = {
-      id: nextId('inventory'),
-      name, activeName: activeName || null,
-      indication: indication || null,
-      dosage: dosage != null ? Number(dosage) : null,
-      unit: unit || null,
-      therapeuticForm: therapeuticForm || null,
-      unitsPerBox: unitsPerBox != null ? Number(unitsPerBox) : null,
-      batchNumber: batchNumber || null,
-      expiry: expiry || null,
-      stock: Number(stock) || 0,
-      stockBoxes: stockBoxes != null ? Number(stockBoxes) : null,
-      minStock: Number(minStock) || 10,
-      laboratory: laboratory || null,
-      category: category || 'Outros',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+    if (name) {
+      query += ' AND (name LIKE ? OR active_name LIKE ?)'
+      params.push(`%${name}%`, `%${name}%`)
     }
-    insert('inventory', item)
-    res.status(201).json(safe(item))
+    if (category) {
+      query += ' AND category = ?'
+      params.push(category)
+    }
+    if (dosage) {
+      query += ' AND dosage = ?'
+      params.push(Number(dosage))
+    }
+    if (lab) {
+      query += ' AND laboratory LIKE ?'
+      params.push(`%${lab}%`)
+    }
+    if (stockFilter === 'low') {
+      query += ' AND stock <= min_stock AND stock > 0'
+    } else if (stockFilter === 'out') {
+      query += ' AND stock = 0'
+    }
+
+    const [items] = await db.query(query, params)
+    res.json(items)
   } catch (err) { next(err) }
 }
 
-exports.updateItem = (req, res, next) => {
+exports.getById = async (req, res, next) => {
   try {
-    const existing = getById('inventory', req.params.id)
-    if (!existing) return res.status(404).json({ error: 'Produto não encontrado.' })
-    const patch = {}
-    const fields = ['name','activeName','indication','dosage','unit','therapeuticForm','unitsPerBox','batchNumber','expiry','stock','stockBoxes','minStock','laboratory','category']
-    fields.forEach(f => { if (req.body[f] !== undefined) patch[f] = req.body[f] })
-    if (patch.dosage   != null) patch.dosage   = Number(patch.dosage)
-    if (patch.stock    != null) patch.stock    = Number(patch.stock)
-    if (patch.minStock != null) patch.minStock = Number(patch.minStock)
-    const updated = update('inventory', req.params.id, patch)
-    res.json(safe(updated))
+    const [rows] = await db.query('SELECT * FROM inventory WHERE id = ?', [req.params.id])
+    if (!rows.length) return res.status(404).json({ error: 'Produto não encontrado.' })
+    res.json(rows[0])
   } catch (err) { next(err) }
 }
 
-exports.deleteItem = (req, res, next) => {
+exports.create = async (req, res, next) => {
   try {
-    if (!getById('inventory', req.params.id)) return res.status(404).json({ error: 'Produto não encontrado.' })
-    remove('inventory', req.params.id)
+    const { name, activeName, dosage, unit, category, stock, minStock } = req.body
+    if (!name) return res.status(400).json({ error: 'O nome do medicamento é obrigatório.' })
+
+    const [result] = await db.query(
+      `INSERT INTO inventory (name, active_name, dosage, unit, category, stock, min_stock) 
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [name, activeName || null, dosage || null, unit || null, category || 'Outros', Number(stock) || 0, Number(minStock) || 10]
+    )
+    res.status(201).json({ id: result.insertId, ...req.body })
+  } catch (err) { next(err) }
+}
+
+exports.updateItem = async (req, res, next) => {
+  try {
+    const allowed = ['name', 'dosage', 'unit', 'category', 'stock', 'min_stock', 'laboratory']
+    const updates = []
+    const values = []
+
+    for (const key in req.body) {
+      const sqlKey = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`) // Converte camelCase pra snake_case
+      if (allowed.includes(sqlKey)) {
+        updates.push(`${sqlKey} = ?`)
+        values.push(req.body[key])
+      }
+    }
+
+    if (updates.length === 0) return res.json({ success: true })
+
+    values.push(req.params.id)
+    const [result] = await db.query(`UPDATE inventory SET ${updates.join(', ')} WHERE id = ?`, values)
+    
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Produto não encontrado.' })
     res.json({ success: true })
   } catch (err) { next(err) }
 }
 
-exports.dispense = (req, res, next) => {
+exports.deleteItem = async (req, res, next) => {
   try {
-    const { qty } = req.body
-    const item = getById('inventory', req.params.id)
-    if (!item) return res.status(404).json({ error: 'Produto não encontrado no estoque.' })
-    const quantity = Number(qty)
-    if (!quantity || quantity < 1) return res.status(400).json({ error: 'Quantidade inválida.' })
-    if (item.stock < quantity) return res.status(409).json({ error: `Estoque insuficiente. Disponível: ${item.stock}` })
-    const newStock    = item.stock - quantity
-    const newBoxes    = item.unitsPerBox ? Math.floor(newStock / item.unitsPerBox) : (item.stockBoxes != null ? Math.max(0, item.stockBoxes - Math.ceil(quantity / (item.unitsPerBox || 1))) : null)
-    const updated = update('inventory', req.params.id, { stock: newStock, stockBoxes: newBoxes })
-    res.json(safe(updated))
+    const [result] = await db.query('DELETE FROM inventory WHERE id = ?', [req.params.id])
+    if (result.affectedRows === 0) return res.status(404).json({ error: 'Produto não encontrado.' })
+    res.json({ success: true })
+  } catch (err) { next(err) }
+}
+// ... (mantenha as funções getAll, getById, create, updateItem, deleteItem que já estão aí)
+
+exports.getLowStock = async (_req, res, next) => {
+  try {
+    const [items] = await db.query('SELECT * FROM inventory WHERE stock <= min_stock');
+    res.json(items);
   } catch (err) { next(err) }
 }
 
-exports.getFilters = (_req, res, next) => {
+exports.dispense = async (req, res, next) => {
   try {
-    const items = getAll('inventory')
+    const { qty } = req.body
+    const quantity = Number(qty)
+    if (!quantity || quantity < 1) return res.status(400).json({ error: 'Quantidade inválida.' })
+
+    // Busca o item para checar o estoque
+    const [rows] = await db.query('SELECT * FROM inventory WHERE id = ?', [req.params.id])
+    const item = rows[0]
+
+    if (!item) return res.status(404).json({ error: 'Produto não encontrado no estoque.' })
+    if (item.stock < quantity) return res.status(409).json({ error: `Estoque insuficiente. Disponível: ${item.stock}` })
+
+    // Atualiza o estoque
+    const newStock = item.stock - quantity
+    await db.query('UPDATE inventory SET stock = ? WHERE id = ?', [newStock, req.params.id])
+
+    // Retorna o item atualizado
+    const [updatedItem] = await db.query('SELECT * FROM inventory WHERE id = ?', [req.params.id])
+    res.json(updatedItem[0])
+  } catch (err) { next(err) }
+}
+
+exports.getFilters = async (_req, res, next) => {
+  try {
+    // Usamos SELECT DISTINCT para buscar valores únicos direto do banco
+    const [names] = await db.query('SELECT DISTINCT name FROM inventory WHERE name IS NOT NULL ORDER BY name')
+    const [categories] = await db.query('SELECT DISTINCT category FROM inventory WHERE category IS NOT NULL ORDER BY category')
+    const [dosages] = await db.query('SELECT DISTINCT dosage FROM inventory WHERE dosage IS NOT NULL ORDER BY dosage')
+    const [laboratories] = await db.query('SELECT DISTINCT laboratory FROM inventory WHERE laboratory IS NOT NULL ORDER BY laboratory')
+
     res.json({
-      names:        [...new Set(items.map(i => i.name))].sort(),
-      categories:   [...new Set(items.map(i => i.category))].sort(),
-      dosages:      [...new Set(items.map(i => i.dosage).filter(Boolean))].sort((a, b) => a - b),
-      laboratories: [...new Set(items.map(i => i.laboratory).filter(Boolean))].sort(),
-      forms:        [...new Set(items.map(i => i.therapeuticForm).filter(Boolean))].sort(),
+      names: names.map(r => r.name),
+      categories: categories.map(r => r.category),
+      dosages: dosages.map(r => r.dosage),
+      laboratories: laboratories.map(r => r.laboratory),
+      forms: [] // Deixado vazio ou pode ser removido se o frontend não for usar
     })
   } catch (err) { next(err) }
 }

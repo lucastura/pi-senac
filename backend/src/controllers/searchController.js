@@ -1,23 +1,24 @@
-const { getAll } = require('../cache/db')
+const db = require('../config/db')
 
-exports.search = (req, res, next) => {
+exports.search = async (req, res, next) => {
   try {
-    const q = (req.query.q || '').toLowerCase().trim()
+    const q = (req.query.q || '').trim()
     if (!q) return res.json({ products: [], patients: [] })
 
-    const products = getAll('inventory').filter(i =>
-      i.name.toLowerCase().includes(q)        ||
-      (i.activeName   && i.activeName.toLowerCase().includes(q))  ||
-      (i.category     && i.category.toLowerCase().includes(q))    ||
-      (i.laboratory   && i.laboratory.toLowerCase().includes(q))  ||
-      (i.indication   && i.indication.toLowerCase().includes(q))
-    ).slice(0, 5)
+    const searchTerm = `%${q}%`
 
-    const patients = getAll('patients').filter(p =>
-      p.name.toLowerCase().includes(q)          ||
-      p.condition.toLowerCase().includes(q)     ||
-      p.doctor.toLowerCase().includes(q)
-    ).slice(0, 5)
+    // Busca rápida usando parâmetros LIKE
+    const [products] = await db.query(
+      `SELECT * FROM inventory 
+       WHERE name LIKE ? OR category LIKE ? OR laboratory LIKE ? LIMIT 5`,
+      [searchTerm, searchTerm, searchTerm]
+    )
+
+    const [patients] = await db.query(
+      `SELECT * FROM patients 
+       WHERE name LIKE ? OR condition_name LIKE ? LIMIT 5`,
+      [searchTerm, searchTerm]
+    )
 
     res.json({ products, patients })
   } catch (err) { next(err) }
