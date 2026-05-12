@@ -1,33 +1,35 @@
-/**
- * Thin fetch wrapper for the Ges-Far REST API.
- * Reads the JWT from localStorage to persist sessions across page reloads.
- * On 401, clears the token and reloads the page so AuthContext re-runs.
- */
-
 const BASE = import.meta.env.VITE_API_URL || '/api'
 
-// Tenta pegar o token do localStorage ao inicializar o app
-let _token = localStorage.getItem('@gesfar:token') || null
+const TOKEN_KEY = 'gesfar_token'
+let _token = localStorage.getItem(TOKEN_KEY) || null
 
 export const setToken = (t) => { 
   _token = t 
   if (t) {
-    localStorage.setItem('@gesfar:token', t)
+    localStorage.setItem(TOKEN_KEY, t)
   } else {
-    localStorage.removeItem('@gesfar:token')
+    localStorage.removeItem(TOKEN_KEY)
   }
 }
 
 export const clearToken = () => { 
   _token = null 
-  localStorage.removeItem('@gesfar:token') 
+  localStorage.removeItem(TOKEN_KEY) 
 }
 
 export const getToken = () => _token
 
 async function request(method, path, body) {
   const headers = { 'Content-Type': 'application/json' }
-  if (_token) headers['Authorization'] = `Bearer ${_token}`
+  
+  // Busca o token mais fresco possível no exato milissegundo da requisição
+  const currentToken = _token || localStorage.getItem(TOKEN_KEY)
+
+  if (currentToken) {
+    headers['Authorization'] = `Bearer ${currentToken}`
+  }
+
+  console.log(`🌐 [Frontend] ${method} ${path} | Com Token?`, !!currentToken)
 
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -35,14 +37,26 @@ async function request(method, path, body) {
     body: body != null ? JSON.stringify(body) : undefined,
   })
 
-  if (res.status === 401) {
-    clearToken()
-    window.location.href = '/login'
-    throw new Error('Sessão expirada. Faça login novamente.')
+  // Interceptor Inteligente
+  if (res.status === 401 && !path.includes('/auth/login')) {
+    // SÓ derruba o sistema se tentou usar um token e ele foi rejeitado (expirado/inválido)
+    if (currentToken) {
+      console.error(`🚨 [Frontend] 401 com token. Limpando sessão!`)
+      clearToken()
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login'
+      }
+      throw new Error('Sessão expirada. Faça login novamente.')
+    } else {
+      // Se não tinha token, foi só um componente apressado. Ignora o logout!
+      console.warn(`⚠️ [Frontend] 401 sem token ignorado para evitar loop.`)
+      throw new Error('Não autorizado.')
+    }
   }
 
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || `Erro ${res.status}`)
+  
   return data
 }
 

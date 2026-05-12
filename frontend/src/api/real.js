@@ -7,11 +7,18 @@ import { api, setToken } from './client'
 // ─── AUTH ─────────────────────────────────────────────────
 export const authApi = {
   login: async (email, password) => {
-    const { token, user } = await api.post('/auth/login', { email, password })
-    setToken(token)
-    return user
+    console.log('🚀 [Frontend] Tentando logar com:', email)
+    const response = await api.post('/auth/login', { email, password })
+    
+    console.log('📦 [Frontend] Resposta do Node.js:', response)
+    
+    // Salva o token que veio do backend
+    setToken(response.token)
+    
+    return response.user
   },
 }
+// ... Mantenha o resto do arquivo igualzinho!
 
 // ─── INVENTORY ────────────────────────────────────────────
 export const inventoryApi = {
