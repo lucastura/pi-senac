@@ -9,7 +9,11 @@ exports.getDates = async (_req, res, next) => {
 
 exports.getDaily = async (req, res, next) => {
   try {
-    const target = req.query.date || new Date().toISOString().split('T')[0]
+    // 1. Pega a data que veio do React (ou cria uma de hoje)
+    const rawDate = req.query.date || new Date().toISOString()
+    
+    // 2. A MÁGICA: Corta no 'T' para pegar APENAS o "YYYY-MM-DD", independente do que o front mandou!
+    const target = rawDate.split('T')[0]
     
     // JOIN para trazer o nome do operador junto com a dispensação
     const [dayItems] = await db.query(
